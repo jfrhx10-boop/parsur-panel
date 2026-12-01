@@ -41,7 +41,7 @@ class EntryCreator
     {
         $this->as($kind);
         $fsLock = FsLock::hold($this->T);
-        $items = array_values(array_filter($items, fn ($i) => $i['qty'] > 0 && ($i['art'] !== '' || $i['desc'] !== '')));
+        $items = array_values(array_filter($items, fn ($i) => $i['qty'] != 0 && ($i['art'] !== '' || $i['desc'] !== '')));
         if (! $items) {
             throw new RuntimeException('La entrada no tiene líneas.');
         }
