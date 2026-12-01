@@ -238,6 +238,51 @@ class PaidOrders
     }
 
     /** B) Pedidos de la tienda ya pagados: pedido en FactuSOL si el cliente y las referencias existen. */
+    /**
+     * Alta en FactuSOL del cliente de un pedido web pagado que no estaba (ni por NIF ni por correo).
+     * Devuelve [Customer, código FactuSOL]. Si el NIF ya existe en FactuSOL, usa ese cliente.
+     */
+    private static function createWebCustomer(array $o, string $nif): array
+    {
+        $b = (array) ($o['billing'] ?? []);
+        $s = array_filter((array) ($o['shipping'] ?? []));
+        $name = trim((string) ($b['company'] ?? '')) ?: trim(trim((string) ($b['first_name'] ?? '')).' '.trim((string) ($b['last_name'] ?? '')));
+        if ($name === '') {
+            throw new \RuntimeException('el pedido no trae nombre');
+        }
+        $a = ! empty($b['address_1']) ? $b : $s;
+        $prov = trim((string) ($a['state'] ?? ''));
+        if (preg_match('/^[A-Z]{1,2}$/', $prov)) {
+            $prov = \App\Support\EsProvinces::name($prov) ?? $prov;
+        }
+        $tel = preg_replace('/\D+/', '', (string) (($b['phone'] ?? '') ?: ($s['phone'] ?? '')));
+        $tel = preg_replace('/^(?:0034|34)(?=\d{9}$)/', '', $tel);
+        $data = [
+            'name' => $name, 'nif' => $nif,
+            'address' => trim(trim((string) ($a['address_1'] ?? '')).' '.trim((string) ($a['address_2'] ?? ''))),
+            'city' => (string) ($a['city'] ?? ''), 'postcode' => (string) ($a['postcode'] ?? ''), 'province' => $prov,
+            'phone' => $tel, 'email' => mb_strtolower(trim((string) ($b['email'] ?? ''))),
+        ];
+        try {
+            $code = (int) (new CustomerCreator)->create($data)['code'];
+        } catch (\RuntimeException $e) {
+            if (preg_match('/Ya existe en FactuSOL: cliente (\d+)/', $e->getMessage(), $m)) {
+                (new FactusolSync)->syncOne((int) $m[1]);
+                $c = \App\Models\Customer::where('codcli', (int) $m[1])->first();
+                if ($c) {
+                    return [$c, null];
+                }
+            }
+            throw $e;
+        }
+        $c = \App\Models\Customer::where('codcli', $code)->first();
+        if (! $c) {
+            throw new \RuntimeException("cliente $code creado en FactuSOL pero no aparece en el panel");
+        }
+
+        return [$c, $code];
+    }
+
     private function webOrders(): array
     {
         $from = Setting::get('web_auto_from');
@@ -272,6 +317,16 @@ class PaidOrders
             $total = eur((float) ($o['total'] ?? 0));
             $nif = $meta->first(fn ($m) => preg_match('/nif|cif|dni|vat/i', (string) ($m['key'] ?? '')))['value'] ?? null;
             $customer = OrdersController::findCustomer($o, is_string($nif) ? $nif : null);
+            $newCustomer = null;
+            if (! $customer) {
+                // No está en FactuSOL: se da de alta con los datos del pedido web (en mayúsculas, salvo el correo).
+                try {
+                    [$customer, $newCustomer] = self::createWebCustomer($o, is_string($nif) ? $nif : '');
+                } catch (\Throwable $e) {
+                    $customer = null;
+                    $log[] = "pedido web $num: no se pudo crear el cliente (".mb_substr($e->getMessage(), 0, 80).')';
+                }
+            }
             if (! $customer) {
                 $mark('sin_cliente', $who);
                 self::task(null, 'Pedido web '.$num.' pagado ('.$who.', '.$total.'): falta el cliente en FactuSOL', "El cliente no está en FactuSOL (no coincide ni el NIF ni el correo).\n→ Ve a Pedidos web, abre el ".$num.', pulsa «Crear cliente en FactuSOL» y después «＋ Pedido con estas líneas».');
@@ -320,8 +375,9 @@ class PaidOrders
                 $quote->lines()->delete();
                 $quote->delete();
                 $mark('ok', 'pedido '.$r['code']);
-                self::task($customer->id, 'Pedido web '.$num.' pagado → pedido '.$r['code'].' en FactuSOL', 'Cobrado por la web: '.$total.' ('.$who.'). El pedido se ha creado solo en FactuSOL con '.$r['lines'].' líneas. Prepáralo y envíalo.');
-                $log[] = "pedido web $num → pedido {$r['code']}";
+                self::task($customer->id, 'Pedido web '.$num.' pagado → pedido '.$r['code'].' en FactuSOL', 'Cobrado por la web: '.$total.' ('.$who.'). El pedido se ha creado solo en FactuSOL con '.$r['lines'].' líneas.'
+                    .($newCustomer ? ' El cliente no estaba en FactuSOL: se ha dado de alta como cliente '.$newCustomer.' con los datos del pedido web (revísalo).' : '').' Prepáralo y envíalo.');
+                $log[] = "pedido web $num → pedido {$r['code']}".($newCustomer ? " (cliente nuevo $newCustomer)" : '');
             } catch (\Throwable $e) {
                 $msg = mb_substr($e->getMessage(), 0, 220);
                 $mark('error', $quote->number.': '.$msg);
