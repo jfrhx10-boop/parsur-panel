@@ -279,10 +279,60 @@ class CustomersController extends Controller
             'parts' => ['nullable', 'string', 'max:4000'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
-        $customer->machines()->create($data);
+        $machine = $customer->machines()->create($data);
         Activity::log('maquina_alta', (string) $customer->id);
+        $fs = self::fleetToFactusol($customer, $machine);
 
-        return back()->with('ok', 'Máquina añadida a la flota.');
+        return back()->with('ok', 'Máquina añadida a la flota'.($fs === true ? ' y a las observaciones de FactuSOL.' : '.'.($fs ? ' FactuSOL: '.$fs : '')));
+    }
+
+    /** Botón de la máquina: apuntarla en las observaciones del cliente en FactuSOL. */
+    public function machineToFactusol(Customer $customer, Machine $machine)
+    {
+        abort_unless($machine->customer_id === $customer->id, 404);
+        $fs = self::fleetToFactusol($customer, $machine);
+
+        return $fs === true ? back()->with('ok', 'Máquina apuntada en las observaciones de FactuSOL.')
+            : ($fs === null ? back()->with('ok', 'Ya estaba en las observaciones de FactuSOL.') : back()->withErrors(['fs' => 'FactuSOL: '.$fs]));
+    }
+
+    /**
+     * Añade la máquina a las observaciones (OBSCLI) del cliente en FactuSOL con el formato de siempre
+     * («MARCA MODELO - Nº SERIE año AAAA»), salvo que su nº de serie ya esté apuntado.
+     *
+     * @return true|null|string true = apuntada, null = ya estaba, string = error
+     */
+    public static function fleetToFactusol(Customer $customer, Machine $machine): bool|string|null
+    {
+        if (! $customer->codcli) {
+            return 'el cliente no está en FactuSOL';
+        }
+        $line = trim(mb_strtoupper(trim(($machine->brand ?? '').' '.$machine->model)).($machine->serial ? ' - '.mb_strtoupper($machine->serial) : '').($machine->year ? ' año '.$machine->year : ''));
+        try {
+            $api = new \App\Services\FactusolClient;
+            $year = (int) now('Europe/Madrid')->year;
+            $row = $api->table($year, 'F_CLI', 'CODCLI = '.(int) $customer->codcli)[0] ?? null;
+            if (! $row) {
+                return 'no encuentro el cliente '.$customer->codcli;
+            }
+            $obs = rtrim((string) ($row['OBSCLI'] ?? ''));
+            $norm = fn ($x) => preg_replace('/[^A-Z0-9]/', '', mb_strtoupper((string) $x));
+            if (($machine->serial && str_contains($norm($obs), $norm($machine->serial))) || str_contains($norm($obs), $norm($line))) {
+                return null;
+            }
+            $new = ($obs !== '' ? $obs."\r\n" : '').$line;
+            $api->update($year, 'F_CLI', ['CODCLI' => (int) $customer->codcli, 'OBSCLI' => $new]);
+            $chk = $api->table($year, 'F_CLI', 'CODCLI = '.(int) $customer->codcli)[0] ?? null;
+            if (! $chk || ! str_contains((string) ($chk['OBSCLI'] ?? ''), $line)) {
+                return 'no se ha guardado (puede que el campo esté lleno)';
+            }
+            $customer->update(['factusol_notes' => collect([(string) $chk['OBSCLI'], (string) ($chk['MEMCLI'] ?? '')])->map(fn ($x) => trim($x))->filter()->unique()->implode("\n\n")]);
+            Activity::log('maquina_factusol', $customer->id.': '.$line);
+
+            return true;
+        } catch (\Throwable $e) {
+            return $e->getMessage();
+        }
     }
 
     public function ignoreProposal(Request $request, Customer $customer)

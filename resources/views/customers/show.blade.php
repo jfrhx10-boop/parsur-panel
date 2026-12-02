@@ -154,6 +154,7 @@
           </div>
           <div class="mc-act">
             @if($m->review)<form method="post" action="/clientes/{{ $c->id }}/maquinas/{{ $m->id }}/confirmar">@csrf<button class="btn sm" type="submit">Confirmar</button></form>@endif
+            @if($c->codcli && ! $m->review && ! str_contains(preg_replace('/[^A-Z0-9]/', '', mb_strtoupper((string) $c->factusol_notes)), preg_replace('/[^A-Z0-9]/', '', mb_strtoupper((string) ($m->serial ?: trim(($m->brand ?? '').$m->model))))))<form method="post" action="/clientes/{{ $c->id }}/maquinas/{{ $m->id }}/factusol" title="Apuntarla en las observaciones del cliente en FactuSOL">@csrf<button class="btn sm ghost" type="submit">→ FactuSOL</button></form>@endif
             <a class="btn ghost sm" href="/clientes/{{ $c->id }}/maquinas/{{ $m->id }}" title="Ficha de la máquina">Ficha</a>
             <button class="btn ghost sm" type="button" onclick="document.getElementById('edit-{{ $m->id }}').toggleAttribute('hidden')" title="Editar máquina">✎</button>
             <button class="btn y sm" type="submit" form="sel-{{ $m->id }}" title="Presupuesto con las piezas marcadas (o vacío)">Presupuesto</button>
