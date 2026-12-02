@@ -12,6 +12,8 @@ use App\Services\AlbaranCreator;
 use App\Services\ArrivalPlanner;
 use App\Services\ArticleXrefs;
 use App\Services\EntryCreator;
+use App\Services\AiDocReader;
+use App\Services\SupplierNoteAi;
 use App\Services\SupplierNoteParser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -54,7 +56,9 @@ class SupplierNotesController extends Controller
         $note = self::makeNote($path, $f->getClientOriginalName(), $f->getMimeType(), (string) ($data['text'] ?? ''), $data['how'] ?? 'nada', $data['kind'] ?? 'auto', auth()->id());
         $lines = $note->linesArray();
         Activity::log('albaran_proveedor_subido', '#'.$note->id.' '.($note->supplier_name ?? '').' '.count($lines).' líneas');
-        $msg = count($lines) ? 'He leído '.count($lines).' líneas. Revísalas antes de validar.' : 'No he podido leer líneas de este documento: añádelas a mano (referencia y cantidad).';
+        SupplierNoteAi::start($note); // lectura con IA después de responder; la pantalla se actualiza sola
+        $msg = AiDocReader::enabled() ? 'Documento subido. La IA lo está leyendo: en unos segundos se rellenan las líneas.'
+            : (count($lines) ? 'He leído '.count($lines).' líneas. Revísalas antes de validar.' : 'No he podido leer líneas de este documento: añádelas a mano (referencia y cantidad).');
         if ($request->wantsJson()) { // subida de varios documentos a la vez
             return response()->json(['id' => $note->id, 'supplier' => $note->supplier_name, 'their_no' => $note->their_no, 'kind' => $note->kind, 'lines' => count($lines)]);
         }
@@ -79,7 +83,7 @@ class SupplierNotesController extends Controller
         [$codpro, $name] = self::detectSupplier($text, $parsed['nifs']);
         $lines = [];
         foreach ($parsed['lines'] as $l) {
-            $lines[] = self::line($l['ref'], $l['desc'], $l['qty'], $l['cost'], $l['art'], $l['doubt']);
+            $lines[] = self::line($l['ref'], $l['desc'], $l['qty'], $l['cost'], $l['art'], $l['doubt'], $l['ref'], $codpro);
         }
         $note->fill([
             'codpro' => $codpro ?? $note->codpro, 'supplier_name' => $name ?? $note->supplier_name, 'their_no' => $parsed['their_no'],
@@ -99,6 +103,28 @@ class SupplierNotesController extends Controller
         Activity::log('albaran_proveedor_leido', '#'.$note->id.' '.($note->supplier_name ?? '').' '.count($note->linesArray()).' líneas (llegó por correo)');
 
         return response()->json(['id' => $note->id, 'supplier' => $note->supplier_name, 'their_no' => $note->their_no, 'lines' => count($note->linesArray())]);
+    }
+
+    /** Volver a leer el documento con la IA (botón de la ficha). */
+    public function aiRead(SupplierNote $note)
+    {
+        if ($note->entry_code) {
+            return back()->withErrors(['fs' => 'Ya está metido en FactuSOL: deshazlo antes de volver a leerlo.']);
+        }
+        if (! AiDocReader::enabled()) {
+            return back()->withErrors(['fs' => 'La lectura con IA no está activada (Ajustes → Lectura con IA).']);
+        }
+        SupplierNoteAi::start($note);
+
+        return back()->with('ok', 'La IA está leyendo el documento: la pantalla se actualiza sola al terminar.');
+    }
+
+    /** Estado de la lectura con IA (la ficha lo consulta mientras lee). */
+    public function aiStatus(SupplierNote $note)
+    {
+        $ai = $note->aiArray();
+
+        return response()->json(['status' => $ai['status'] ?? null, 'error' => $ai['error'] ?? null]);
     }
 
     public function show(SupplierNote $note)
@@ -126,7 +152,17 @@ class SupplierNotesController extends Controller
             }
         }
 
-        return view('supplier_notes.show', compact('note', 'lines', 'plan', 'dup', 'suppliers', 'po', 'docTotals', 'direct'));
+        $checks = SupplierNoteAi::checks($note, $lines, $dup);
+        $ship = SupplierNoteAi::direct($note);
+        if ($ship) {
+            foreach ($ship['orders'] as $o) {
+                $direct[$o->id] ??= $o->customer_name;
+            }
+        }
+        $ai = $note->aiArray();
+        $aiOn = AiDocReader::enabled();
+
+        return view('supplier_notes.show', compact('note', 'lines', 'plan', 'dup', 'suppliers', 'po', 'docTotals', 'direct', 'checks', 'ship', 'ai', 'aiOn'));
     }
 
     public function file(SupplierNote $note)
@@ -148,11 +184,12 @@ class SupplierNotesController extends Controller
         $data = $request->validate([
             'codpro' => ['nullable', 'integer'], 'their_no' => ['nullable', 'string', 'max:20'], 'date' => ['nullable', 'date'],
             'lines' => ['nullable', 'array', 'max:300'], 'lines.*.ref' => ['nullable', 'string', 'max:80'], 'lines.*.desc' => ['nullable', 'string', 'max:100'],
-            'lines.*.qty' => ['nullable', 'string', 'max:20'], 'lines.*.cost' => ['nullable', 'string', 'max:20'],
-            'do' => ['nullable', 'in:guardar,validar'], 'recibir' => ['nullable'], 'entrada' => ['nullable'], 'albaranes' => ['nullable'], 'forzar' => ['nullable'], 'descontar' => ['nullable'], 'coste' => ['nullable'],
+            'lines.*.qty' => ['nullable', 'string', 'max:20'], 'lines.*.cost' => ['nullable', 'string', 'max:20'], 'lines.*.sref' => ['nullable', 'string', 'max:80'],
+            'do' => ['nullable', 'in:guardar,validar'], 'recibir' => ['nullable'], 'entrada' => ['nullable'], 'albaranes' => ['nullable'], 'forzar' => ['nullable'], 'descontar' => ['nullable'], 'coste' => ['nullable'], 'revisado' => ['nullable'],
         ]);
         $sales = auth()->user()->canSeeSales();
         $old = collect($note->linesArray())->keyBy(fn ($l) => ArticleXrefs::normalize((string) $l['ref']));
+        $sup = ! empty($data['codpro']) ? FsSupplier::where('codpro', (int) $data['codpro'])->first() : null;
         $lines = [];
         foreach ($data['lines'] ?? [] as $l) {
             $ref = trim((string) ($l['ref'] ?? ''));
@@ -164,10 +201,18 @@ class SupplierNotesController extends Controller
             $prev = $old[ArticleXrefs::normalize($ref)] ?? null;
             // quien no ve costes no los manda: se conserva el que hubiera
             $cost = $sales ? parse_num((string) ($l['cost'] ?? '')) : ($prev['cost'] ?? null);
-            $lines[] = self::line($ref, $desc, $qty, $cost, null, false);
+            $sref = trim((string) ($l['sref'] ?? '')) ?: $ref;
+            $line = self::line($ref, $desc, $qty, $cost, null, false, $sref, $sup ? (int) $sup->codpro : null);
+            // Se aprende «su referencia → nuestro artículo» para la próxima vez que llegue de este proveedor
+            SupplierNoteAi::learn($sup ? (int) $sup->codpro : null, $sref, $line['art']);
+            $lines[] = $line;
         }
-        $sup = ! empty($data['codpro']) ? FsSupplier::where('codpro', (int) $data['codpro'])->first() : null;
+        $ai = $note->aiArray();
+        if (($ai['status'] ?? '') === 'pending') {
+            $ai['status'] = 'edited'; // la lectura en curso ya no pisa lo corregido a mano
+        }
         $note->update([
+            'ai' => $ai ? json_encode($ai, JSON_UNESCAPED_UNICODE) : $note->ai,
             'codpro' => $sup?->codpro, 'supplier_name' => $sup ? $sup->displayName() : $note->supplier_name,
             'their_no' => mb_strtoupper(trim((string) ($data['their_no'] ?? ''))) ?: null, 'date' => $data['date'] ?? $note->date,
             'lines' => json_encode($lines, JSON_UNESCAPED_UNICODE),
@@ -178,6 +223,14 @@ class SupplierNotesController extends Controller
 
         $msg = [];
         $err = [];
+        // 0) No se mete en FactuSOL nada que no cuadre sin que alguien lo haya revisado
+        if ($request->boolean('entrada') && $sales && ! $note->entry_code && ! $request->boolean('revisado')) {
+            $note->refresh();
+            $bad = array_filter(SupplierNoteAi::checks($note, $note->linesArray(), null), fn ($c) => $c['level'] === 'bad');
+            if ($bad) {
+                return back()->withErrors(['fs' => 'No lo meto en FactuSOL todavía: '.implode(' · ', array_column($bad, 'msg')).' Corrígelo o marca «He revisado los avisos».']);
+            }
+        }
         // 1) Entrada en FactuSOL
         if ($request->boolean('entrada') && $sales && ! $note->entry_code) {
             try {
@@ -284,20 +337,23 @@ class SupplierNotesController extends Controller
         return redirect('/albaranes-proveedor')->with('ok', 'Documento subido borrado del panel.'.$extra);
     }
 
-    /** Línea normalizada: busca el artículo del catálogo y completa descripción y coste. */
-    private static function line(string $ref, string $desc, float $qty, ?float $cost, ?string $art, bool $doubt): array
+    /** Línea normalizada: busca el artículo (aprendido de este proveedor o del catálogo) y completa descripción y coste. */
+    public static function line(string $ref, string $desc, float $qty, ?float $cost, ?string $art, bool $doubt, ?string $sref = null, ?int $codpro = null): array
     {
-        $a = $art ? Article::where('codart', $art)->first() : ($ref !== '' ? QuotesController::findArticle($ref) : null);
+        if (! $art && $ref !== '' && $codpro) {
+            $art = SupplierNoteAi::learned($codpro, [ArticleXrefs::normalize($ref)])[ArticleXrefs::normalize($ref)] ?? null;
+        }
+        $a = $art ? (Article::where('codart', $art)->first() ?? ($art === 'PORTE' ? null : QuotesController::findArticle($art))) : ($ref !== '' ? QuotesController::findArticle($ref) : null);
 
         return [
-            'ref' => $ref, 'art' => $a?->codart, 'desc' => $desc !== '' ? $desc : (string) ($a?->description ?? ''),
+            'ref' => $ref, 'sref' => $sref ?? $ref, 'art' => $a?->codart, 'desc' => $desc !== '' ? $desc : (string) ($a?->description ?? ''),
             'qty' => round($qty, 4), 'cost' => $cost !== null ? round($cost, 4) : ($a ? round((float) $a->cost, 4) : null),
             'cat_cost' => $a ? round((float) $a->cost, 4) : null, 'doubt' => $doubt,
         ];
     }
 
     /** Resuelve de una vez qué palabras del documento son referencias del catálogo (directas o equivalencias). */
-    private static function resolver(): callable
+    public static function resolver(): callable
     {
         return function (array $norms): array {
             $want = array_flip($norms);
@@ -324,7 +380,7 @@ class SupplierNotesController extends Controller
     }
 
     /** @return array{0:?int,1:?string} proveedor por NIF del documento o, si no, por nombre */
-    private static function detectSupplier(string $text, array $nifs): array
+    public static function detectSupplier(string $text, array $nifs): array
     {
         $emp = json_decode((string) Setting::get('emp_json'), true) ?: [];
         $own = preg_replace('/[^A-Z0-9]/', '', mb_strtoupper((string) ($emp['NIFEMP'] ?? $emp['nif'] ?? '')));

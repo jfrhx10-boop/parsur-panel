@@ -141,6 +141,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/albaranes-proveedor/{note}/archivo', [\App\Http\Controllers\SupplierNotesController::class, 'file'])->whereNumber('note');
     Route::post('/albaranes-proveedor/{note}', [\App\Http\Controllers\SupplierNotesController::class, 'update'])->whereNumber('note');
     Route::post('/albaranes-proveedor/{note}/leer', [\App\Http\Controllers\SupplierNotesController::class, 'reread'])->whereNumber('note');
+    Route::post('/albaranes-proveedor/{note}/ia', [\App\Http\Controllers\SupplierNotesController::class, 'aiRead'])->whereNumber('note');
+    Route::get('/albaranes-proveedor/{note}/estado', [\App\Http\Controllers\SupplierNotesController::class, 'aiStatus'])->whereNumber('note');
     Route::post('/albaranes-proveedor/{note}/entrada/quitar', [\App\Http\Controllers\SupplierNotesController::class, 'removeEntry'])->whereNumber('note')->middleware('sales');
     Route::post('/albaranes-proveedor/{note}/borrar', [\App\Http\Controllers\SupplierNotesController::class, 'destroy'])->whereNumber('note');
     Route::get('/nueva-entrada', [\App\Http\Controllers\NewEntryController::class, 'pick'])->middleware('sales');
@@ -246,6 +248,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/ajustes/marcas', [SettingsController::class, 'uploadBrand']);
         Route::post('/ajustes/marcas/{slug}/borrar', [SettingsController::class, 'deleteBrand'])->where('slug', '[a-z0-9-]+');
         Route::post('/ajustes/tienda', [SettingsController::class, 'saveWoo']);
+        Route::post('/ajustes/ia', [SettingsController::class, 'saveAi']);
+        Route::post('/ajustes/ia/probar', [SettingsController::class, 'testAi']);
         Route::post('/ajustes/tienda/desconectar', [SettingsController::class, 'disconnectWoo']);
         Route::post('/ajustes/factusol', [SettingsController::class, 'saveFactusol']);
         Route::post('/ajustes/factusol/consulta', [SettingsController::class, 'queryFactusol']);

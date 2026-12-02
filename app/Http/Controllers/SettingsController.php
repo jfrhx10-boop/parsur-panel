@@ -21,6 +21,10 @@ class SettingsController extends Controller
             'wooUrl' => Setting::get('woo_url', 'https://recambiosparsur.com'),
             'wooConnected' => WooClient::configured(),
             'wooKeyTail' => ($k = Setting::get('woo_key')) ? '…'.substr($k, -4) : null,
+            'aiKeyTail' => ($k = Setting::get('ai_key')) ? '…'.substr($k, -4) : null,
+            'aiModel' => \App\Services\AiDocReader::model(),
+            'aiOn' => Setting::get('ai_on', '1') === '1',
+            'aiUsage' => \App\Services\AiDocReader::monthUsage(),
             'fsConnected' => FactusolClient::configured(),
             'fsCliente' => Setting::get('fs_cliente'),
             'fsBd' => Setting::get('fs_bd'),
@@ -37,6 +41,50 @@ class SettingsController extends Controller
             'docStats' => \App\Models\FsDoc::selectRaw('year, type, count(*) as n, sum(lines_count) as l')->groupBy('year', 'type')->orderBy('year')->get(),
             'docsLast' => [date('Y') => Setting::get('fs_docs_last_'.date('Y')), date('Y') - 1 => Setting::get('fs_docs_last_'.(date('Y') - 1))],
         ]);
+    }
+
+    /** Lectura de albaranes y facturas de proveedor con IA (clave de la API de Anthropic). */
+    public function saveAi(Request $request)
+    {
+        $data = $request->validate([
+            'ai_key' => ['nullable', 'string', 'starts_with:sk-ant-', 'max:300'],
+            'ai_model' => ['required', 'in:'.implode(',', array_keys(\App\Services\AiDocReader::MODELS))],
+            'ai_on' => ['nullable'], 'borrar' => ['nullable'],
+        ], ['ai_key.starts_with' => 'La clave de Anthropic empieza por «sk-ant-».']);
+        if ($request->boolean('borrar')) {
+            Setting::put('ai_key', null);
+            Activity::log('ajustes_ia', 'clave borrada');
+
+            return back()->with('ok', 'Clave de la IA borrada: los documentos se leen otra vez solo con el lector del navegador.');
+        }
+        Setting::put('ai_model', $data['ai_model']);
+        Setting::put('ai_on', $request->boolean('ai_on') ? '1' : '0');
+        $key = trim((string) ($data['ai_key'] ?? '')) ?: Setting::get('ai_key');
+        if (! $key) {
+            return back()->withErrors(['ai_key' => 'Pega la clave de la API de Anthropic.']);
+        }
+        try {
+            $model = \App\Services\AiDocReader::ping($key, $data['ai_model']);
+        } catch (\Throwable $e) {
+            return back()->withErrors(['ai_key' => $e->getMessage()]);
+        }
+        if (! empty($data['ai_key'])) {
+            Setting::put('ai_key', trim($data['ai_key'])); // solo se guarda si funciona; nunca se vuelve a mostrar
+        }
+        Activity::log('ajustes_ia', $data['ai_model']);
+
+        return back()->with('ok', 'Lectura con IA conectada ('.$model.').'.($request->boolean('ai_on') ? '' : ' Ojo: está desactivada.'));
+    }
+
+    public function testAi()
+    {
+        try {
+            $model = \App\Services\AiDocReader::ping((string) Setting::get('ai_key'), \App\Services\AiDocReader::model());
+        } catch (\Throwable $e) {
+            return back()->withErrors(['ai_key' => $e->getMessage()]);
+        }
+
+        return back()->with('ok', 'La IA responde correctamente ('.$model.').');
     }
 
     public function saveWoo(Request $request)

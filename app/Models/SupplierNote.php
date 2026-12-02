@@ -17,6 +17,17 @@ class SupplierNote extends Model
         return array_values((array) json_decode((string) $this->lines, true));
     }
 
+    /** Lo leído por la IA y el estado de la lectura (pending | done | error | edited). */
+    public function aiArray(): array
+    {
+        return (array) (json_decode((string) $this->ai, true) ?: []);
+    }
+
+    public function aiPending(): bool
+    {
+        return ($this->aiArray()['status'] ?? '') === 'pending';
+    }
+
     public function supplier(): ?FsSupplier
     {
         return $this->codpro ? FsSupplier::where('codpro', $this->codpro)->first() : null;
@@ -46,6 +57,9 @@ class SupplierNote extends Model
     public function stateLabel(): string
     {
         $doc = $this->docLabel();
+        if ($this->aiPending()) {
+            return 'Leyendo con IA…';
+        }
         if ($this->pendingRead()) {
             return 'Llegó por correo · leyendo…';
         }

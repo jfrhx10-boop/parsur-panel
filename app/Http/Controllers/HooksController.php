@@ -95,6 +95,7 @@ class HooksController extends Controller
         $seen[] = $hash;
         \App\Models\Setting::put('mail_pdf_hashes', json_encode(array_slice($seen, -400)));
         \App\Services\Activity::log('albaran_proveedor_correo', '#'.$note->id.' '.$name.' · '.($d['from'] ?? ''), null);
+        \App\Services\SupplierNoteAi::start($note); // con IA activada se lee ya en el servidor, sin esperar a abrir el panel
 
         return response()->json(['ok' => true, 'id' => $note->id]);
     }

@@ -31,6 +31,30 @@
 </div>
 
 <div class="card mt" style="max-width:720px">
+  <h2>Lectura de albaranes y facturas con IA
+    @if($aiKeyTail)<span class="badge {{ $aiOn ? 'b-instock' : 'warn' }}">{{ $aiOn ? 'Activa' : 'Desactivada' }} {{ $aiKeyTail }}</span>@else<span class="badge b-outofstock">Sin conectar</span>@endif
+  </h2>
+  <p class="muted small" style="margin-top:0">
+    Los PDF y fotos de proveedor los lee Claude (Anthropic): referencias, cantidades, precios, descuentos, portes, totales y envío directo a cliente.
+    Después el panel comprueba que todo cuadre antes de meterlo en FactuSOL. La clave se crea en <strong>console.anthropic.com → API Keys</strong>
+    y se guarda cifrada (no se vuelve a mostrar).
+    @if($aiUsage)<br>Este mes: <strong>{{ $aiUsage['docs'] ?? 0 }}</strong> documentos leídos ({{ number_format((($aiUsage['in'] ?? 0) + ($aiUsage['out'] ?? 0)) / 1000, 0, ',', '.') }} mil tokens).@endif
+  </p>
+  <form method="post" action="/ajustes/ia">
+    @csrf
+    <label for="aik">Clave de la API (empieza por sk-ant-)</label>
+    <input id="aik" type="password" name="ai_key" autocomplete="off" placeholder="{{ $aiKeyTail ? 'Déjalo vacío para mantener la actual' : 'sk-ant-…' }}">
+    <label for="aim">Modelo</label>
+    <select id="aim" name="ai_model">@foreach(\App\Services\AiDocReader::MODELS as $k => $v)<option value="{{ $k }}" @selected($aiModel === $k)>{{ $v }}</option>@endforeach</select>
+    <label style="display:block;margin-top:10px"><input type="checkbox" name="ai_on" value="1" @checked($aiOn)> Leer con IA cada documento que se sube o llega por correo</label>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button class="btn y" type="submit">Guardar y probar</button>
+      @if($aiKeyTail)<button class="btn ghost sm" type="submit" name="borrar" value="1" onclick="return confirm('¿Borrar la clave de la IA?')">Borrar clave</button>@endif
+    </div>
+  </form>
+</div>
+
+<div class="card mt" style="max-width:720px">
   <h2>FactuSOL
     @if($fsConnected)<span class="badge b-instock">Conectado</span>@else<span class="badge b-outofstock">Sin conectar</span>@endif
   </h2>

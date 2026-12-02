@@ -11,7 +11,7 @@
       <input type="file" name="file" id="upfile" accept="application/pdf,image/*" multiple required style="flex:1;min-width:220px">
       <button class="btn y" type="submit" id="upbtn">Subir y leer</button>
     </div>
-    <div class="small muted" id="upmsg" style="margin-top:8px">PDF (lo mejor: se lee exacto) o foto nítida y recta (JPG/PNG). Máximo 15 MB. La lectura se hace en tu equipo y tarda unos segundos.</div>
+    <div class="small muted" id="upmsg" style="margin-top:8px">PDF (lo mejor: se lee exacto) o foto nítida y recta (JPG/PNG). Máximo 15 MB. @if(\App\Services\AiDocReader::enabled())🤖 Los lee la IA y el panel comprueba que todo cuadre antes de meterlo en FactuSOL.@else La lectura se hace en tu equipo y tarda unos segundos.@endif</div>
   </form>
 </div>
 <div class="card mt"><div class="scroll">
@@ -91,4 +91,5 @@ document.addEventListener('DOMContentLoaded',function(){
   });},Promise.resolve()).then(function(){location.reload();});
 })();
 </script>
+@if($notes->contains(fn ($n) => $n->aiPending()))<script>(function r(){setTimeout(function(){var b=document.getElementById("upbtn"),f=document.getElementById("upfile");if((b&&b.disabled)||(f&&f.files.length)){r();}else{location.reload();}},8000);})();</script>@endif
 @endsection
