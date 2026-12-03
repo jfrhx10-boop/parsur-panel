@@ -75,6 +75,16 @@ class NewEntryController extends Controller
         }
 
         $nuevos = $created ? ' Artículos nuevos dados de alta: '.implode(', ', $created).'.' : '';
+        // Lo recibido se descuenta de los pedidos a este proveedor que lo esperaban (pendiente por línea y estado del pedido)
+        try {
+            $po = \App\Services\PurchaseOrders::match(array_map(fn ($i) => ['art' => mb_strtoupper($i['art']), 'qty' => (float) $i['qty']], $items), (int) $supplier->codpro);
+            $codes = \App\Services\PurchaseOrders::receive($po['items']);
+            if ($codes) {
+                $nuevos .= ' Descontado de '.(count($codes) === 1 ? 'el pedido a proveedor ' : 'los pedidos a proveedor ').implode(', ', $codes).'.';
+            }
+        } catch (\Throwable $e) {
+            $nuevos .= ' Ojo: no se ha podido descontar del pedido a proveedor ('.$e->getMessage().').';
+        }
 
         return $fac
             ? redirect('/documentos/facturarec')->with('ok', "Factura recibida {$r['code']} creada en FactuSOL con {$r['lines']} líneas, total ".eur($r['total']).' con IVA.'.$nuevos)
