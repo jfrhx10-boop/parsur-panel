@@ -207,6 +207,33 @@ class ArticlesController extends Controller
         return response()->json(['ok' => true, 'codpro' => $cod, 'name' => $s ? $s->displayName() : '']);
     }
 
+    /** Descripción del artículo (en FactuSOL y en el panel); sin la referencia. */
+    public function setDescription(Request $request, string $codart)
+    {
+        abort_unless(auth()->user()->canSeeSales(), 403);
+        $a = Article::where('codart', $codart)->firstOrFail();
+        $data = $request->validate(['description' => ['required', 'string', 'max:50']]);
+        $desc = \App\Support\ArtDesc::clean($data['description'], $a->codart);
+        if ($desc === '') {
+            return response()->json(['ok' => false, 'error' => 'La descripción no puede ser solo la referencia.'], 422);
+        }
+        try {
+            $api = new \App\Services\FactusolClient;
+            $year = (int) date('Y');
+            $api->update($year, 'F_ART', ['CODART' => $a->codart, 'DESART' => $desc]);
+            $now = $api->query($year, "SELECT DESART FROM F_ART WHERE CODART = '".str_replace("'", "''", $a->codart)."'")[0]['DESART'] ?? null;
+            if (trim((string) $now) !== $desc) {
+                throw new \RuntimeException('FactuSOL no ha guardado la descripción.');
+            }
+        } catch (\Throwable $e) {
+            return response()->json(['ok' => false, 'error' => $e->getMessage()], 422);
+        }
+        $a->update(['description' => $desc]);
+        \App\Services\Activity::log('articulo_descripcion', $a->codart.' → '.$desc);
+
+        return response()->json(['ok' => true, 'description' => $desc]);
+    }
+
     /**
      * Tasa SIGAUS del artículo (lubricantes): en FactuSOL es el artículo asociado SIGAUS (F_ART.ACOART) con su importe
      * por unidad (F_ART.RPFART). Con importe 0 se quita. Los presupuestos del panel la añaden sola a partir de aquí.

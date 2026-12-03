@@ -199,6 +199,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/articulos/{codart}/precios', [\App\Http\Controllers\PricesController::class, 'update'])->where('codart', '.+')->middleware('sales');
     Route::get('/articulos-proveedores', [ArticlesController::class, 'suppliersJson']);
     Route::post('/articulos/{codart}/sigaus', [ArticlesController::class, 'setSigaus'])->where('codart', '.+')->middleware('sales');
+    Route::post('/articulos/{codart}/descripcion', [ArticlesController::class, 'setDescription'])->where('codart', '.+')->middleware('sales');
     Route::post('/articulos/{codart}/proveedor', [ArticlesController::class, 'setSupplier'])->where('codart', '.+')->middleware('sales');
     Route::get('/articulos/{codart}', [ArticlesController::class, 'show'])->where('codart', '.+');
     Route::get('/proveedores-factusol', [FsSuppliersController::class, 'index'])->middleware('sales');

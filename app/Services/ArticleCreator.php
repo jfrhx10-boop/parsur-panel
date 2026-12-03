@@ -67,7 +67,7 @@ class ArticleCreator
         }
         $h['CODART'] = $code;
         $h['CCOART'] = $short;
-        $h['DESART'] = mb_substr($desc, 0, 50);
+        $h['DESART'] = mb_substr(\App\Support\ArtDesc::clean($desc, $code) ?: mb_strtoupper(trim($desc)), 0, 50); // sin la referencia
         $h['PCOART'] = $cost;
         $h['PHAART'] = $supplier;
         $h['FALART'] = $today;

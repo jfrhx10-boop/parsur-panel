@@ -275,7 +275,8 @@ class QuotesController extends Controller
             return back()->withErrors(['cost' => 'Pon el coste del artículo (por ejemplo 23,25).'])->withInput();
         }
         $desc = trim((string) ($data['description'] ?? '')) ?: (string) $row->description;
-        if (mb_strtoupper(trim($desc)) === mb_strtoupper(trim($row->art))) {
+        $desc = \App\Support\ArtDesc::clean($desc, (string) $row->art); // la referencia nunca va en la descripción
+        if ($desc === '' || mb_strtoupper(trim($desc)) === mb_strtoupper(trim($row->art))) {
             return back()->withErrors(['description' => 'Pon la descripción del artículo antes de crearlo.'])->withInput();
         }
         try {
