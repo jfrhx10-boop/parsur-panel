@@ -37,7 +37,11 @@ class EntryCreator
     }
 
     /** @param array<int,array{art:?string,desc:string,qty:float,cost:float}> $items */
-    public function create(int $codpro, string $theirNo, string $date, array $items, string $kind = 'entrada', float $irpf = 0.0): array
+    /**
+     * @param  bool  $exento  factura sin IVA (proveedor intracomunitario con inversión del sujeto pasivo, p. ej. Google Ads):
+     *                        líneas con tipo de IVA «exento» (3) y base en el 4º tramo, como las mete FactuSOL.
+     */
+    public function create(int $codpro, string $theirNo, string $date, array $items, string $kind = 'entrada', float $irpf = 0.0, bool $exento = false): array
     {
         $this->as($kind);
         $fsLock = FsLock::hold($this->T);
@@ -95,10 +99,13 @@ class EntryCreator
                     $row[$k] = 0;
                 }
             }
+            if (array_key_exists('IVA'.$this->L, $row)) {
+                $row['IVA'.$this->L] = $exento ? 3 : 0;
+            }
             $lines[] = $row;
         }
         $net = round($net, 2);
-        $pct = (float) ($th['PIVA1'.$this->H] ?? 21);
+        $pct = $exento ? 0.0 : (float) ($th['PIVA1'.$this->H] ?? 21);
         $iva = round($net * $pct / 100, 2);
         // Retención de IRPF (facturas de profesionales/autónomos): resta del total
         $irpf = max(0.0, min(25.0, $irpf));
@@ -136,9 +143,17 @@ class EntryCreator
         if (array_key_exists('FOP'.$this->H, $h) && ($pro['FPAPRO'] ?? '') !== '') {
             $h['FOP'.$this->H] = (string) $pro['FPAPRO'];
         }
-        $h['NET1'.$this->H] = $net;
-        $h['BAS1'.$this->H] = $net;
-        $h['IIVA1'.$this->H] = $iva;
+        if ($exento) {
+            if (! array_key_exists('NET4'.$this->H, $h)) {
+                throw new RuntimeException('Este tipo de documento no admite IVA exento en FactuSOL.');
+            }
+            $h['NET4'.$this->H] = $net;
+            $h['BAS4'.$this->H] = $net;
+        } else {
+            $h['NET1'.$this->H] = $net;
+            $h['BAS1'.$this->H] = $net;
+            $h['IIVA1'.$this->H] = $iva;
+        }
         $h['TOT'.$this->H] = $total;
         if ($ret > 0) {
             if (! array_key_exists('IRET1'.$this->H, $h)) {
