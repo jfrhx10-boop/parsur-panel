@@ -118,7 +118,9 @@ class PaidOrders
     private function quotes(): array
     {
         $log = [];
-        $pend = Quote::whereNotNull('pay_order_id')->whereNull('pay_note')->where('updated_at', '>=', now()->subDays(90))->limit(25)->get();
+        // Los más recientes primero y sin quedarse cortos: con más de 25 enlaces sin pagar, los nuevos no se miraban nunca.
+        $pend = Quote::whereNotNull('pay_order_id')->whereNull('pay_note')->where('updated_at', '>=', now()->subDays(90))
+            ->orderByDesc('updated_at')->limit(150)->get();
         foreach ($pend as $q) {
             (new PayLink)->refresh($q);
             if (! PayLink::isPaid($q)) {
