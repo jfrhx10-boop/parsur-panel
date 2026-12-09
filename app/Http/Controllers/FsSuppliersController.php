@@ -41,4 +41,25 @@ class FsSuppliersController extends Controller
 
         return view('fs_suppliers.show', compact('supplier', 'entries', 'byYear', 'top', 'y'));
     }
+
+    public function create(Request $request)
+    {
+        abort_unless(auth()->user()->canSeeSales(), 403);
+        $d = $request->validate([
+            'name' => ['required', 'string', 'max:100'], 'nif' => ['nullable', 'string', 'max:20'], 'address' => ['nullable', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:60'], 'postcode' => ['nullable', 'string', 'max:10'], 'province' => ['nullable', 'string', 'max:60'],
+            'phone' => ['nullable', 'string', 'max:30'], 'email' => ['nullable', 'email', 'max:100'],
+        ]);
+        foreach (['nif', 'address', 'city', 'postcode', 'province', 'phone', 'email'] as $k) {
+            $d[$k] = (string) ($d[$k] ?? '');
+        }
+        try {
+            $r = (new \App\Services\SupplierCreator)->create($d);
+        } catch (\Throwable $e) {
+            return back()->withInput()->withErrors(['fs' => $e->getMessage()]);
+        }
+        $s = FsSupplier::where('codpro', $r['code'])->first();
+
+        return redirect($s ? '/proveedores-factusol/'.$s->id : '/proveedores-factusol')->with('ok', "Proveedor {$r['code']} ({$r['name']}) creado en FactuSOL.");
+    }
 }

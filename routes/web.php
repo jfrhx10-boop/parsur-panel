@@ -203,6 +203,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/articulos/{codart}/proveedor', [ArticlesController::class, 'setSupplier'])->where('codart', '.+')->middleware('sales');
     Route::get('/articulos/{codart}', [ArticlesController::class, 'show'])->where('codart', '.+');
     Route::get('/proveedores-factusol', [FsSuppliersController::class, 'index'])->middleware('sales');
+    Route::post('/proveedores-factusol/nuevo', [FsSuppliersController::class, 'create'])->middleware('sales');
     Route::get('/proveedores-factusol/{supplier}', [FsSuppliersController::class, 'show'])->whereNumber('supplier')->middleware('sales');
     Route::get('/clientes', [CustomersController::class, 'index']);
     Route::get('/clientes/nuevo', [CustomersController::class, 'createForm'])->middleware('sales');
