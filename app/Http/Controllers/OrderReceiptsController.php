@@ -145,8 +145,13 @@ class OrderReceiptsController extends Controller
         $num = fn (?string $v) => $v === null || trim($v) === '' ? null : (float) str_replace(',', '.', str_replace([' ', '€'], '', preg_match('/,\d{1,4}$/', trim($v)) ? str_replace('.', '', trim($v)) : trim($v)));
         $qty = $num($data['qty']);
         $price = $num($data['price'] ?? null);
-        if (! $qty || $qty <= 0) {
+        // Una línea de texto (sin referencia), como la de COBRADO o el lugar de envío, puede ir con 0 unidades
+        $textLine = trim((string) ($data['art'] ?? '')) === '' && trim((string) ($data['description'] ?? '')) !== '';
+        if ($qty === null || $qty < 0 || ($qty == 0 && ! $textLine)) {
             return back()->withErrors(['qty' => 'Pon la cantidad.'])->withInput();
+        }
+        if ($textLine && $qty == 0) {
+            $price = 0.0;
         }
         if ($price !== null && $price < 0) {
             return back()->withErrors(['price' => 'El precio no puede ser negativo.'])->withInput();
