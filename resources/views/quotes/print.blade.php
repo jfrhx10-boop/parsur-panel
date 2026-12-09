@@ -137,7 +137,7 @@ async function outlook(){
     <thead><tr><th class="cref" style="width:120px">Referencia</th><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Dto.</th><th class="num">Importe</th></tr></thead>
     <tbody>
     @forelse($quote->lines as $l)
-      <tr><td class="art cref">{{ $l->art }}</td><td>{{ $l->description }}</td><td class="num">{{ rtrim(rtrim(number_format($l->qty, 2, ',', '.'), '0'), ',') }}</td><td class="num">{{ eur($l->price) }}</td><td class="num">{{ $l->discount > 0 ? rtrim(rtrim(number_format($l->discount, 2, ',', '.'), '0'), ',').' %' : '' }}</td><td class="num">{{ eur($l->total) }}</td></tr>
+      <tr><td class="art cref">{{ $l->art }}</td><td>{!! nl2br(e($l->description)) !!}</td><td class="num">{{ rtrim(rtrim(number_format($l->qty, 2, ',', '.'), '0'), ',') }}</td><td class="num">{{ eur($l->price) }}</td><td class="num">{{ $l->discount > 0 ? rtrim(rtrim(number_format($l->discount, 2, ',', '.'), '0'), ',').' %' : '' }}</td><td class="num">{{ eur($l->total) }}</td></tr>
     @empty
       <tr><td colspan="6" style="color:#777">Sin líneas sincronizadas.</td></tr>
     @endforelse

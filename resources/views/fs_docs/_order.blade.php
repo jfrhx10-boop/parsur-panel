@@ -34,7 +34,7 @@
         <td>@if($l->art)<a href="/articulos/{{ rawurlencode($l->art) }}"><code class="art">{{ $l->art }}</code></a>@endif</td>
         <td class="small">{{ $l->description }}@if($canEdit)<details class="op-ed"><summary title="Corregir descripción o precio de esta línea en FactuSOL">✏️</summary>
             <form method="post" action="/pedidos-factusol/{{ $d->year }}/{{ $d->code }}/lineas/{{ $l->pos }}/editar" class="op-ed-pop">@csrf
-              <label>Descripción<input type="text" name="description" value="{{ $l->description }}" maxlength="100"></label>
+              <label>Descripción<textarea class="ldesc" name="description" maxlength="100" rows="{{ max(2, substr_count(str_replace("\r", '', (string) $l->description), "\n") + 1) }}">{{ $l->description }}</textarea></label>
               <label>Precio ud. (sin IVA)<input type="text" name="price" value="{{ number_format((float) $l->price, 2, ',', '') }}" inputmode="decimal" class="num"></label>
               <div class="op-ed-b"><button class="btn y sm" type="submit">Guardar en FactuSOL</button>@if((int) $d->status === 2 || $row['served'] > 0)<span class="small muted">El albarán ya hecho no cambia.</span>@endif</div>
             </form></details>@endif

@@ -222,7 +222,7 @@ class QuotesController extends Controller
 
     public function addLine(Request $request, Quote $quote)
     {
-        $data = $request->validate(['art' => ['nullable', 'string', 'max:120'], 'description' => ['nullable', 'string', 'max:255'], 'qty' => ['nullable', 'numeric', 'min:0.01']]);
+        $data = $request->validate(['art' => ['nullable', 'string', 'max:120'], 'description' => ['nullable', 'string', 'max:255'], 'qty' => ['nullable', 'numeric', 'min:0']]);
         $a = ! empty($data['art']) ? self::findArticle($data['art']) : null;
         if (! $a && ! empty($data['art'])) {
             $a = \App\Services\ArticleCreator::pullOnce($data['art']); // recién creado en FactuSOL y el panel aún no lo tiene
