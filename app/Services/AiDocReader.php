@@ -55,10 +55,12 @@ class AiDocReader
             'max_tokens' => 16000,
             'system' => self::SYSTEM,
             'tools' => [['name' => 'registrar_documento', 'description' => 'Registra los datos leídos del documento del proveedor.', 'input_schema' => self::schema()]],
-            'tool_choice' => ['type' => 'tool', 'name' => 'registrar_documento'],
+            // Los modelos actuales no admiten forzar la herramienta (tool_choice "tool"/"any"): se deja en "auto"
+            // y se pide explícitamente que la use; si no la usa, se reintenta abajo.
+            'tool_choice' => ['type' => 'auto'],
             'messages' => [['role' => 'user', 'content' => [
                 $block,
-                ['type' => 'text', 'text' => 'Lee este documento de proveedor completo (todas las páginas) y regístralo con la herramienta.'],
+                ['type' => 'text', 'text' => 'Lee este documento de proveedor completo (todas las páginas) y regístralo llamando a la herramienta registrar_documento. Responde solo con la llamada a la herramienta.'],
             ]]],
         ];
 
@@ -77,7 +79,13 @@ class AiDocReader
                 continue;
             }
             if ($res->successful()) {
-                break;
+                $usedTool = collect($res->json('content') ?? [])->contains(fn ($c) => ($c['type'] ?? '') === 'tool_use');
+                if ($usedTool || $try === 2) {
+                    break;
+                }
+                $last = 'La IA no ha devuelto los datos del documento.';
+
+                continue;
             }
             $last = self::apiError($res->status(), (string) $res->body());
             if (! in_array($res->status(), [408, 429, 500, 502, 503, 504, 529], true)) {
