@@ -61,6 +61,12 @@ class AutoSync extends Command
                 }
                 Setting::put('auto_sync_last', $now->toIso8601String());
             }
+            // Taller DLG: «Ya puedes recoger tu pedido» cuando se le saca un albarán.
+            try {
+                $log[] = 'DLG: '.\App\Services\DlgPickupNotice::run();
+            } catch (\Throwable $e) {
+                $log[] = 'DLG ERROR '.$e->getMessage();
+            }
             // Clientes: cada 15 min (es lo más pesado y cambia poco).
             $lastCli = Setting::get('auto_sync_clients_last');
             if ($this->option('force') || ! $lastCli || \Carbon\Carbon::parse($lastCli)->diffInMinutes($now, true) >= 14) {
