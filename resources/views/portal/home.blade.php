@@ -25,6 +25,14 @@
   <a class="bigb {{ $alerts->isNotEmpty() ? 'red' : '' }}" href="/portal/avisos"><i class="ic ic-bell"></i><span>Avisos</span><small>{{ $alerts->sum(fn ($g) => count($g['alerts'])) ?: 'nada pendiente' }}{{ $alerts->isNotEmpty() ? ' por atender' : '' }}</small></a>
 </div>
 
+@if(!empty($pcDlg) && ! $c->dlg_share_at)
+<div class="card" style="margin-bottom:14px;border-left:5px solid #f5b800">
+  <h2 style="margin-top:0">Conecta tu flota con tu taller DLG</h2>
+  <p class="small">Eres cliente del taller DLG Reparación de Maquinaria. Si lo conectas, ellos verán tus máquinas y avisos, y tú verás aquí todas sus reparaciones.</p>
+  <a class="btn primary" href="/portal/taller">Ver y conectar</a>
+</div>
+@endif
+
 @if($alerts->isNotEmpty())
 <div class="card" style="margin-bottom:14px;border-left:5px solid #e0433a">
   <h2>Toca atender</h2>

@@ -25,6 +25,7 @@
       <a href="/portal/gastos" class="{{ request()->is('portal/gastos*') || request()->is('portal/documentos*') ? 'on' : '' }}">Gastos</a>
       <a href="/portal/avisos" class="{{ request()->is('portal/avisos*') ? 'on' : '' }}">Avisos @if(!empty($pcAlerts)) <b class="nb">{{ $pcAlerts }}</b>@endif</a>
       <a href="/portal/mensajes" class="{{ request()->is('portal/mensajes*') ? 'on' : '' }}">Mensajes @if(!empty($pcUnread)) <b class="nb">{{ $pcUnread }}</b>@endif</a>
+      @if(!empty($pcDlg))<a href="/portal/taller" class="{{ request()->is('portal/taller*') ? 'on' : '' }}">Mi taller</a>@endif
       <a href="/portal/contactos" class="{{ request()->is('portal/contactos*') ? 'on' : '' }}">Contactos</a>
       <a href="/portal/ayuda" class="{{ request()->is('portal/ayuda*') ? 'on' : '' }}">Ayuda</a>
     </nav>
@@ -39,7 +40,7 @@
   <a href="/portal/pedidos/nuevo" class="pt-bottom-main"><i><i class="ic ic-cart"></i></i><span>Pedir</span></a>
   <a href="/portal/mensajes" class="{{ request()->is('portal/mensajes*') ? 'on' : '' }}"><i><i class="ic ic-chat"></i>@if(!empty($pcUnread))<b class="nb">{{ $pcUnread }}</b>@endif</i><span>Mensajes</span></a>
   <a href="/portal/avisos" class="{{ request()->is('portal/avisos*') ? 'on' : '' }}"><i><i class="ic ic-bell"></i>@if(!empty($pcAlerts))<b class="nb">{{ $pcAlerts }}</b>@endif</i><span>Avisos</span></a>
-  <details class="pt-more"><summary><i><i class="ic ic-menu"></i></i><span>Más</span></summary><div class="pt-more-p"><a href="/portal/gastos"><i class="ic ic-euro"></i> Gastos</a><a href="/portal/pedidos"><i class="ic ic-box"></i> Mis pedidos</a><a href="/portal/contactos"><i class="ic ic-user"></i> Contactos</a><a href="/portal/ayuda"><i class="ic ic-help"></i> Ayuda</a><form method="post" action="/portal/salir">@csrf<button class="linkbtn" type="submit"><i class="ic ic-exit"></i> Salir</button></form></div></details>
+  <details class="pt-more"><summary><i><i class="ic ic-menu"></i></i><span>Más</span></summary><div class="pt-more-p"><a href="/portal/gastos"><i class="ic ic-euro"></i> Gastos</a><a href="/portal/pedidos"><i class="ic ic-box"></i> Mis pedidos</a>@if(!empty($pcDlg))<a href="/portal/taller"><i class="ic ic-machine"></i> Mi taller</a>@endif<a href="/portal/contactos"><i class="ic ic-user"></i> Contactos</a><a href="/portal/ayuda"><i class="ic ic-help"></i> Ayuda</a><form method="post" action="/portal/salir">@csrf<button class="linkbtn" type="submit"><i class="ic ic-exit"></i> Salir</button></form></div></details>
 </nav>
 @endisset
 <main class="wrap pt-wrap">

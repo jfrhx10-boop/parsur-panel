@@ -20,6 +20,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*');
         $middleware->web(append: [SecurityHeaders::class, RequireSetup::class]);
         $middleware->alias(['admin' => EnsureAdmin::class, 'sales' => \App\Http\Middleware\EnsureSales::class, 'portal' => \App\Http\Middleware\PortalAuth::class]);
+        $middleware->validateCsrfTokens(except: ['api/flota/*']);
         $middleware->redirectGuestsTo('/entrar');
         $middleware->redirectUsersTo('/');
     })

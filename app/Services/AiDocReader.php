@@ -116,6 +116,68 @@ class AiDocReader
     }
 
     /** Prueba rápida de la clave (Ajustes). */
+    /**
+     * Lectura para el taller DLG (a través del enlace firmado de Flota): mismo motor y misma clave,
+     * pero con las instrucciones y el esquema que manda DLG. La clave nunca sale de este servidor.
+     *
+     * @return array<string,mixed>
+     */
+    public static function readExternal(string $raw, string $mime, string $name, string $system, string $toolName, string $toolDesc, array $schema, string $prompt): array
+    {
+        $key = Setting::get('ai_key');
+        if (! $key || ! self::enabled()) {
+            throw new \RuntimeException('La lectura con IA no está activada en el panel de Parsur.');
+        }
+        $body = [
+            'model' => self::model(), 'max_tokens' => 16000, 'system' => $system,
+            'tools' => [['name' => $toolName, 'description' => $toolDesc, 'input_schema' => $schema]],
+            'tool_choice' => ['type' => 'auto'],
+            'messages' => [['role' => 'user', 'content' => [self::fileBlock($raw, $mime, $name), ['type' => 'text', 'text' => $prompt]]]],
+        ];
+        $res = null;
+        $last = '';
+        for ($try = 0; $try < 3; $try++) {
+            try {
+                $res = Http::timeout(110)->connectTimeout(15)->withHeaders(['x-api-key' => $key, 'anthropic-version' => '2023-06-01', 'content-type' => 'application/json'])
+                    ->post('https://api.anthropic.com/v1/messages', $body);
+            } catch (\Throwable $e) {
+                $last = 'sin respuesta de la IA';
+                $res = null;
+                sleep(2 + $try * 3);
+
+                continue;
+            }
+            if ($res->successful()) {
+                if (collect($res->json('content') ?? [])->contains(fn ($c) => ($c['type'] ?? '') === 'tool_use') || $try === 2) {
+                    break;
+                }
+                $last = 'La IA no ha devuelto los datos del documento.';
+
+                continue;
+            }
+            $last = self::apiError($res->status(), (string) $res->body());
+            if (! in_array($res->status(), [408, 429, 500, 502, 503, 504, 529], true)) {
+                throw new \RuntimeException($last);
+            }
+            sleep(2 + $try * 4);
+        }
+        if (! $res || ! $res->successful()) {
+            throw new \RuntimeException($last ?: 'La IA no ha respondido.');
+        }
+        $data = null;
+        foreach ($res->json('content') ?? [] as $c) {
+            if (($c['type'] ?? '') === 'tool_use') {
+                $data = $c['input'] ?? null;
+            }
+        }
+        if (! is_array($data)) {
+            throw new \RuntimeException('La IA no ha devuelto los datos del documento.');
+        }
+        self::usage((int) $res->json('usage.input_tokens'), (int) $res->json('usage.output_tokens'));
+
+        return $data;
+    }
+
     public static function ping(string $key, string $model): string
     {
         $res = Http::timeout(30)->withHeaders(['x-api-key' => $key, 'anthropic-version' => '2023-06-01'])
