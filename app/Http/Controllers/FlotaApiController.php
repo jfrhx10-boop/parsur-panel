@@ -60,19 +60,19 @@ class FlotaApiController extends Controller
     public function ai(Request $request)
     {
         abort_unless(FlotaLink::verify($request), 401);
-        $j = $request->json();
-        $raw = base64_decode((string) $j->get('archivo'), true);
+        $j = (array) $request->json()->all();
+        $raw = base64_decode((string) $j['archivo'] ?? '', true);
         if (! $raw || strlen($raw) > 15_000_000) {
             return response()->json(['ok' => false, 'error' => 'Archivo vacío o demasiado grande (máximo 15 MB).'], 422);
         }
-        $schema = $j->get('esquema');
+        $schema = $j['esquema'] ?? null;
         if (! is_array($schema) || ($schema['type'] ?? '') !== 'object') {
             return response()->json(['ok' => false, 'error' => 'Petición incompleta.'], 422);
         }
         try {
-            $data = AiDocReader::readExternal($raw, (string) $j->get('mime'), (string) $j->get('nombre'),
-                mb_substr((string) $j->get('sistema'), 0, 8000), preg_replace('/[^a-z_]/', '', (string) $j->get('herramienta')) ?: 'registrar',
-                mb_substr((string) $j->get('descripcion'), 0, 500), $schema, mb_substr((string) $j->get('instruccion'), 0, 2000));
+            $data = AiDocReader::readExternal($raw, (string) ($j['mime'] ?? ''), (string) ($j['nombre'] ?? ''),
+                mb_substr((string) ($j['sistema'] ?? ''), 0, 8000), preg_replace('/[^a-z_]/', '', (string) ($j['herramienta'] ?? '')) ?: 'registrar',
+                mb_substr((string) ($j['descripcion'] ?? ''), 0, 500), $schema, mb_substr((string) ($j['instruccion'] ?? ''), 0, 2000));
         } catch (\Throwable $e) {
             return response()->json(['ok' => false, 'error' => $e->getMessage()]);
         }
