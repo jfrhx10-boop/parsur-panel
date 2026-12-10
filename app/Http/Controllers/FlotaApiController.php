@@ -61,7 +61,7 @@ class FlotaApiController extends Controller
     {
         abort_unless(FlotaLink::verify($request), 401);
         $j = (array) $request->json()->all();
-        $raw = base64_decode((string) $j['archivo'] ?? '', true);
+        $raw = base64_decode((string) ($j['archivo'] ?? ''), true);
         if (! $raw || strlen($raw) > 15_000_000) {
             return response()->json(['ok' => false, 'error' => 'Archivo vacío o demasiado grande (máximo 15 MB).'], 422);
         }
