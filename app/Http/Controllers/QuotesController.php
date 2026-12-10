@@ -493,7 +493,8 @@ class QuotesController extends Controller
     {
         $quote->load(['customer', 'lines']);
         // El enlace de pago y su QR van siempre en el presupuesto: se crean (o se rehacen si ha cambiado el importe) al abrir el PDF.
-        if (! $quote->isDraftDoc() && $quote->lines->isNotEmpty() && (float) $quote->total > 0 && \App\Services\WooClient::configured()) {
+        $sinPago = request()->boolean('sin_pago');
+        if (! $sinPago && ! $quote->isDraftDoc() && $quote->lines->isNotEmpty() && (float) $quote->total > 0 && \App\Services\WooClient::configured()) {
             try {
                 $pl = new \App\Services\PayLink;
                 if ($quote->pay_order_id) {
@@ -510,6 +511,6 @@ class QuotesController extends Controller
         $emp = \App\Models\Setting::get('emp_json');
         $emp = $emp ? json_decode($emp, true) : [];
 
-        return view('quotes.print', compact('quote', 'emp'));
+        return view('quotes.print', compact('quote', 'emp', 'sinPago'));
     }
 }

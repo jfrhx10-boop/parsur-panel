@@ -20,6 +20,7 @@
   </div>
   <div class="qactions">
     <a class="btn y" href="/presupuestos/{{ $quote->id }}/pdf" target="_blank">📄 PDF · WhatsApp · Outlook</a>
+    <a class="btn" href="/presupuestos/{{ $quote->id }}/pdf?sin_pago=1" target="_blank" title="El PDF sin el recuadro ni el QR de pago con tarjeta">📄 PDF sin enlace de pago</a>
     @if($quote->isDraftDoc())
     <form method="post" action="/presupuestos/{{ $quote->id }}/crear" onsubmit="return confirm('Se crea {{ $quote->kind === 'pedido' ? 'el pedido' : 'el albarán' }} en FactuSOL con estas líneas. ¿Seguir?')">@csrf<button class="btn y" type="submit" @disabled($quote->lines->isEmpty())>✓ Crear {{ $quote->kind === 'pedido' ? 'pedido' : 'albarán' }} en FactuSOL</button></form>
     @else

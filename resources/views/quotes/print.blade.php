@@ -57,7 +57,7 @@
   $bodyTxt = 'Hola,'."\n\n".'te adjuntamos el presupuesto '.$quote->number.($quote->ref ? ' ('.$quote->ref.')' : '').' por un total de '.eur($quote->total).' (IVA incluido). Válido hasta el '.($quote->valid_until?->format('d/m/Y') ?? '').'.'."\n\n".'Un saludo,'."\n".'Recambios Parsur · 669 925 472';
   $tel = preg_replace('/\D+/', '', (string) $party->bestPhone());
   $email = $party->email ?? '';
-  $payUrl = (\App\Services\PayLink::current($quote) && ! \App\Services\PayLink::isPaid($quote)) ? $quote->pay_url : null;
+  $payUrl = (empty($sinPago) && \App\Services\PayLink::current($quote) && ! \App\Services\PayLink::isPaid($quote)) ? $quote->pay_url : null;
   if ($payUrl) { $bodyTxt .= "\n\n".'Puedes pagarlo con tarjeta aquí: '.$payUrl; }
   $base = (float) $quote->base; $iva = (float) $quote->iva; $ivaPct = rtrim(rtrim(number_format($quote->iva_pct, 2, ',', '.'), '0'), ',');
 @endphp
