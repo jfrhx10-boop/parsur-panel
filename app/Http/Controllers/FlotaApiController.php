@@ -56,6 +56,24 @@ class FlotaApiController extends Controller
         ]);
     }
 
+    /** Estado de varios clientes a la vez (por NIF): si están en Parsur, si han dado permiso y cuántas máquinas tienen. */
+    public function status(Request $request)
+    {
+        abort_unless(FlotaLink::verify($request), 401);
+        $nifs = collect((array) ($request->json()->all()['nifs'] ?? []))->map(fn ($n) => strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $n)))->filter(fn ($n) => strlen($n) >= 8)->unique()->take(500);
+        $map = [];
+        if ($nifs->isNotEmpty()) {
+            $rows = Customer::query()->withCount('machines')->whereNotNull('nif')
+                ->whereRaw("UPPER(REPLACE(REPLACE(REPLACE(nif, '-', ''), ' ', ''), '.', '')) IN (".implode(',', array_fill(0, $nifs->count(), '?')).')', $nifs->values()->all())->get();
+            foreach ($rows as $c) {
+                $k = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $c->nif));
+                $map[$k] = ['parsur' => true, 'autorizado' => (bool) $c->dlg_share_at, 'maquinas' => (int) $c->machines_count, 'portal' => (bool) ($c->portal_token ?? false)];
+            }
+        }
+
+        return response()->json(['ok' => true, 'clientes' => $map]);
+    }
+
     /** Lector de documentos con IA para DLG: usa la clave de Parsur sin que salga de este servidor. */
     public function ai(Request $request)
     {
