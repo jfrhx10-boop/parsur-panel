@@ -51,13 +51,13 @@ class FlotaApiController extends Controller
                     if (trim((string) $l->description) === '' && (float) $l->total == 0) {
                         continue;
                     }
-                    $days[$k]['lineas'][] = ['ref' => $l->art, 'descripcion' => $l->description, 'cantidad' => (float) $l->qty, 'importe' => round((float) $l->total, 2)];
+                    $days[$k]['lineas'][] = ['descripcion' => $l->description, 'cantidad' => (float) $l->qty, 'importe' => round((float) $l->total, 2)];
                     $days[$k]['total'] = round(($days[$k]['total'] ?? 0) + (float) $l->total, 2);
                 }
             }
             foreach ($m->expenses as $e) {
                 $k = $e->date ? \Illuminate\Support\Carbon::parse($e->date)->toDateString() : 'sin fecha';
-                $days[$k]['lineas'][] = ['ref' => null, 'descripcion' => trim(($e->supplier ? $e->supplier.': ' : '').$e->concept), 'cantidad' => 1, 'importe' => round((float) $e->amount, 2)];
+                $days[$k]['lineas'][] = ['descripcion' => trim(($e->supplier ? $e->supplier.': ' : '').$e->concept), 'cantidad' => 1, 'importe' => round((float) $e->amount, 2)];
                 $days[$k]['total'] = round(($days[$k]['total'] ?? 0) + (float) $e->amount, 2);
             }
             krsort($days);
