@@ -34,6 +34,7 @@ Route::middleware('guest')->group(function () {
 
 // ===== Enlace firmado con el taller DLG (DLG Gestión): cada petición va firmada, sin sesión =====
 Route::get('/flota/clave', [\App\Http\Controllers\FlotaApiController::class, 'publicKey']);
+Route::post('/api/flota/taller/maquina', [\App\Http\Controllers\FlotaApiController::class, 'workshopMachine'])->middleware('throttle:30,1');
 Route::post('/api/flota/taller', [\App\Http\Controllers\FlotaApiController::class, 'workshop'])->middleware('throttle:30,1');
 Route::post('/api/flota/ia', [\App\Http\Controllers\FlotaApiController::class, 'ai'])->middleware('throttle:20,1');
 
