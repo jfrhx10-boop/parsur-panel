@@ -27,7 +27,7 @@ class DlgPickupNotice
             try {
                 $r = FlotaLink::call('/api/flota/recoger', [
                     'numero' => $d->number(), 'fecha' => $d->date?->toDateString(), 'referencia' => $d->ref, 'total' => (float) $d->total,
-                    'lineas' => $d->lines->map(fn ($l) => ['ref' => $l->art, 'descripcion' => $l->description, 'cantidad' => (float) $l->qty, 'precio' => (float) $l->price, 'dto' => (float) $l->discount, 'importe' => (float) $l->total])->values(),
+                    'lineas' => $d->lines->map(fn ($l) => ['ref' => null, 'descripcion' => $l->description, 'cantidad' => (float) $l->qty, 'precio' => (float) $l->price, 'dto' => (float) $l->discount, 'importe' => (float) $l->total])->values(),
                 ], 15);
                 if ($r['ok'] ?? false) {
                     $d->forceFill(['dlg_notified_at' => now()])->save();

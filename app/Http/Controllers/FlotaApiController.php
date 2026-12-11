@@ -72,6 +72,30 @@ class FlotaApiController extends Controller
         })->values()]);
     }
 
+    /**
+     * Los albaranes que Recambios Parsur le ha hecho al taller DLG (como cliente), para que los tenga en su
+     * programa como compras. Sin referencias de producto: descripción, cantidad, precio e importe.
+     */
+    public function workshopNotes(Request $request)
+    {
+        abort_unless(FlotaLink::verify($request), 401);
+        $c = self::findByNif((string) \App\Models\Setting::get('dlg_nif', 'B44671584'));
+        if (! $c || ! $c->codcli) {
+            return response()->json(['ok' => true, 'albaranes' => []]);
+        }
+        $since = (string) ($request->json()->all()['desde'] ?? now()->startOfYear()->toDateString());
+        $docs = \App\Models\FsDoc::query()->where('type', 'albaran')->where('codcli', $c->codcli)->where('lines_count', '>', 0)
+            ->where('date', '>=', preg_match('/^\d{4}-\d\d-\d\d$/', $since) ? $since : now()->startOfYear()->toDateString())
+            ->with('lines')->orderBy('date')->orderBy('code')->limit(300)->get();
+
+        return response()->json(['ok' => true, 'albaranes' => $docs->map(fn ($d) => [
+            'numero' => $d->number(), 'fecha' => $d->date?->toDateString(), 'referencia' => $d->ref, 'base' => (float) $d->base, 'total' => (float) $d->total,
+            'lineas' => $d->lines->filter(fn ($l) => trim((string) $l->description) !== '' || (float) $l->total != 0)->map(fn ($l) => [
+                'descripcion' => (string) $l->description, 'cantidad' => (float) $l->qty, 'precio' => (float) $l->price, 'dto' => (float) $l->discount, 'importe' => round((float) $l->total, 2),
+            ])->values(),
+        ])->values()]);
+    }
+
     /** Lector de documentos con IA para DLG: usa la clave de Parsur sin que salga de este servidor. */
     public function ai(Request $request)
     {
