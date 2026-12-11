@@ -59,6 +59,19 @@ class SuggestionsController extends Controller
         return back()->with('ok', 'Respuesta enviada a Claude.');
     }
 
+    /** Administración: cambiar el estado y dejar la respuesta de Claude cuando se trabaja sin GitHub. */
+    public function setStatus(Request $request, Suggestion $suggestion)
+    {
+        abort_unless(auth()->user()->isAdmin(), 403);
+        $data = $request->validate(['status' => ['required', 'in:'.implode(',', array_keys(Suggestion::STATUS))], 'reply' => ['nullable', 'string', 'max:5000']]);
+        $suggestion->update(['status' => $data['status']] + (isset($data['reply']) ? ['reply' => $data['reply'], 'replied_at' => now()] : []));
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true]);
+        }
+
+        return back()->with('ok', 'Sugerencia actualizada.');
+    }
+
     /** Reenvía a GitHub las sugerencias que se guardaron sin conexión. */
     public static function flushPending(): int
     {

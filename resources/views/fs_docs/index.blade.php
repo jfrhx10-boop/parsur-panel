@@ -22,6 +22,14 @@
   @endif
 @endif
 
+@if(in_array($type, ['entrada', 'factura'], true))
+  @php $chips = $type === 'entrada' ? ['' => 'Todas', '0' => 'Pendientes de facturar', '1' => 'Facturadas'] : ['' => 'Todas', 'sincobrar' => 'Pendientes de cobro', '2' => 'Cobradas']; @endphp
+  <div class="row" style="gap:6px;margin-bottom:10px">
+    @foreach($chips as $cv => $cl)
+      <a class="btn sm {{ $st === (string) $cv ? '' : 'ghost' }}" href="/documentos/{{ $type }}?{{ http_build_query(array_filter(['estado' => $cv, 'q' => $q, 'anio' => $year ?: null, 'desde' => $from, 'hasta' => $to], fn ($v) => $v !== null && $v !== '')) }}">{{ $cl }}</a>
+    @endforeach
+  </div>
+@endif
 <form class="card row" method="get" action="/documentos/{{ $type }}" style="margin-bottom:14px">
   <div style="flex:3 1 240px"><label for="q">Buscar</label><input id="q" type="search" name="q" value="{{ $q }}" placeholder="Nº (2026/1764), {{ $isEntrada ? 'proveedor, su albarán' : 'cliente, máquina' }}, referencia o artículo"></div>
   <div style="flex:0 1 150px"><label for="desde">Desde</label><input id="desde" type="date" name="desde" value="{{ $from }}"></div>
@@ -34,6 +42,7 @@
       @elseif($type === 'pedido')<option value="pendiente" {{ $st === 'pendiente' ? 'selected' : '' }}>En curso (pendientes de servir)</option><option value="0" {{ $st === '0' ? 'selected' : '' }}>Sin servir nada</option><option value="1" {{ $st === '1' ? 'selected' : '' }}>Parcialmente servidos</option><option value="2" {{ $st === '2' ? 'selected' : '' }}>Servidos</option>
       @elseif($type === 'pedidoprov')<option value="pendiente" {{ $st === 'pendiente' ? 'selected' : '' }}>Pendientes de recibir</option><option value="2" {{ $st === '2' ? 'selected' : '' }}>Recibidos</option>
       @elseif($type === 'albaran')<option value="sinfacturar" {{ $st === 'sinfacturar' ? 'selected' : '' }}>Sin facturar</option><option value="1" {{ $st === '1' ? 'selected' : '' }}>Facturados</option>
+      @elseif($type === 'entrada')<option value="0" {{ $st === '0' ? 'selected' : '' }}>Pendientes de facturar</option><option value="1" {{ $st === '1' ? 'selected' : '' }}>Facturadas</option>
       @elseif($type === 'factura')<option value="sincobrar" {{ $st === 'sincobrar' ? 'selected' : '' }}>Pendientes de cobro</option><option value="2" {{ $st === '2' ? 'selected' : '' }}>Cobradas</option>
       @endif
     </select>

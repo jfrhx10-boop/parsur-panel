@@ -33,7 +33,7 @@ class FsDoc extends Model
             'pedido' => [0 => 'Pendiente', 1 => 'Parcial', 2 => 'Servido', 4 => 'Anulado'],
             'albaran' => [0 => 'Sin facturar', 1 => 'Facturado'],
             'factura' => [0 => 'Pendiente de cobro', 1 => 'Cobro parcial', 2 => 'Cobrada'],
-            'entrada' => [0 => 'Recibida', 1 => 'Facturada'],
+            'entrada' => [0 => 'Pendiente de facturar', 1 => 'Facturada'],
             'facturarec' => [0 => 'Pendiente de pago', 1 => 'Pago parcial', 2 => 'Pagada'],
             'presupuesto' => [0 => 'Pendiente', 1 => 'Aceptado', 2 => 'Rechazado'],
             'pedidoprov' => [0 => 'Pendiente de recibir', 1 => 'Recibido en parte', 2 => 'Recibido'],
@@ -47,7 +47,7 @@ class FsDoc extends Model
         return match (true) {
             $this->type === 'pedido' && $this->status === 2, $this->type === 'albaran' && $this->status === 1, $this->type === 'factura' && $this->status === 2, $this->type === 'facturarec' && $this->status === 2, $this->type === 'pedidoprov' && $this->status === 2 => 'ok',
             $this->type === 'pedido' && $this->status === 4 => 'bad',
-            $this->type === 'entrada' => 'ok',
+            $this->type === 'entrada' && $this->status === 1 => 'ok',
             $this->type === 'presupuesto' && $this->status === 1 => 'ok',
             $this->type === 'presupuesto' && $this->status === 2 => 'bad',
             default => 'warn',

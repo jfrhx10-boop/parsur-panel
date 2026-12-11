@@ -245,6 +245,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/actualizar', [SettingsController::class, 'refresh']);
     Route::get('/sugerencias', [\App\Http\Controllers\SuggestionsController::class, 'index']);
     Route::post('/sugerencias', [\App\Http\Controllers\SuggestionsController::class, 'store']);
+    Route::post('/sugerencias/{suggestion}/estado', [\App\Http\Controllers\SuggestionsController::class, 'setStatus'])->whereNumber('suggestion');
     Route::post('/sugerencias/{suggestion}/responder', [\App\Http\Controllers\SuggestionsController::class, 'reply'])->whereNumber('suggestion');
 
     Route::get('/mi-cuenta', [UsersController::class, 'account']);
