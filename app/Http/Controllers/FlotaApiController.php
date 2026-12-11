@@ -56,6 +56,48 @@ class FlotaApiController extends Controller
         ]);
     }
 
+    /**
+     * Las máquinas que Parsur tiene registradas a nombre del taller DLG, con lo que ha gastado cada una por fecha
+     * (piezas e importes), sin números de albarán ni documentos de Parsur.
+     */
+    public function workshop(Request $request)
+    {
+        abort_unless(FlotaLink::verify($request), 401);
+        $c = self::findByNif((string) \App\Models\Setting::get('dlg_nif', 'B44671584'));
+        if (! $c) {
+            return response()->json(['ok' => true, 'maquinas' => []]);
+        }
+        $machines = $c->machines()->with(['expenses', 'logs' => fn ($q) => $q->limit(5)])->orderBy('brand')->orderBy('model')->get();
+
+        return response()->json(['ok' => true, 'maquinas' => $machines->map(function ($m) use ($c) {
+            $days = [];
+            foreach (Portal::purchases(Portal::docs($c, $m)) as $d) {
+                $k = $d->date?->toDateString() ?? 'sin fecha';
+                foreach ($d->lines as $l) {
+                    if (trim((string) $l->description) === '' && (float) $l->total == 0) {
+                        continue;
+                    }
+                    $days[$k]['lineas'][] = ['ref' => $l->art, 'descripcion' => $l->description, 'cantidad' => (float) $l->qty, 'importe' => round((float) $l->total, 2)];
+                    $days[$k]['total'] = round(($days[$k]['total'] ?? 0) + (float) $l->total, 2);
+                }
+            }
+            foreach ($m->expenses as $e) {
+                $k = $e->date ? \Illuminate\Support\Carbon::parse($e->date)->toDateString() : 'sin fecha';
+                $days[$k]['lineas'][] = ['ref' => null, 'descripcion' => trim(($e->supplier ? $e->supplier.': ' : '').$e->concept), 'cantidad' => 1, 'importe' => round((float) $e->amount, 2)];
+                $days[$k]['total'] = round(($days[$k]['total'] ?? 0) + (float) $e->amount, 2);
+            }
+            krsort($days);
+
+            return [
+                'id' => $m->id, 'marca' => $m->brand, 'modelo' => $m->model, 'serie' => $m->serial, 'anio' => $m->year, 'horas' => $m->hours,
+                'tipo' => $m->type, 'donde' => $m->whereLabel(), 'notas' => $m->notes,
+                'avisos' => collect($m->alerts())->map(fn ($a) => $a['text'].($a['when'] ? ' · '.$a['when'] : ''))->values(),
+                'gasto_total' => round(array_sum(array_column($days, 'total')), 2),
+                'gasto' => collect($days)->map(fn ($v, $k) => ['fecha' => $k, 'total' => $v['total'] ?? 0, 'lineas' => $v['lineas'] ?? []])->values(),
+            ];
+        })->values()]);
+    }
+
     /** Estado de varios clientes a la vez (por NIF): si están en Parsur, si han dado permiso y cuántas máquinas tienen. */
     public function status(Request $request)
     {
