@@ -31,9 +31,9 @@ class AutoSync extends Command
             } catch (\Throwable $e) {
             }
         }
-        // Cada mañana laborable (desde las 8:00) deja en «Avisos y tareas» los presupuestos que toca reclamar.
+        // La reclamación diaria de presupuestos está quitada (11 dic 2026): se cierran los avisos que queden abiertos.
         try {
-            self::dailyFollowTask();
+            \App\Models\Task::pending()->where('title', 'like', 'Reclamar % presupuesto%')->update(['done_at' => now()]);
         } catch (\Throwable $e) {
         }
         if (! FactusolClient::configured()) {

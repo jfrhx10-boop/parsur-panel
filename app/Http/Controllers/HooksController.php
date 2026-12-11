@@ -21,6 +21,9 @@ class HooksController extends Controller
     /** Presupuestos que toca reclamar hoy, con el WhatsApp de recordatorio ya escrito. */
     public function reclamar(Request $request, string $token)
     {
+        // Reclamación de presupuestos quitada (11 dic 2026): el aviso diario ya no lleva nada.
+        return response()->json(['count' => 0, 'total' => 0, 'asunto' => '', 'html' => '', 'items' => []]);
+
         abort_unless(self::allowed($token), 404);
         $quotes = Quote::with('customer')->toFollow()->orderByDesc('date')->orderByDesc('id')->limit(60)->get();
         $items = $quotes->map(function (Quote $q) {

@@ -10,7 +10,6 @@
 <div class="tabs">
   <a href="/presupuestos" class="{{ $st === '' && ! $reclamar ? 'on' : '' }}">Todos</a>
   @foreach(\App\Models\Quote::STATUSES as $k => $v)<a href="/presupuestos?estado={{ $k }}" class="{{ $st === $k ? 'on' : '' }}">{{ $v }} ({{ $counts[$k] ?? 0 }})</a>@endforeach
-  <a href="/presupuestos?reclamar=1" class="{{ $reclamar ? 'on' : '' }}" title="Presupuestos sin respuesta desde hace {{ \App\Models\Quote::FOLLOW_AFTER }} días o más">Por reclamar ({{ $nFollow }})</a>
 </div>
 @if($reclamar)<div class="alert ok">Presupuestos sin respuesta desde hace {{ \App\Models\Quote::FOLLOW_AFTER }} días o más (y de menos de 45). Pulsa <b>Reclamar</b>: se abre WhatsApp con el mensaje escrito y queda apuntado. Si no contesta, vuelve a salir a los {{ \App\Models\Quote::FOLLOW_GAP }} días, una vez más como mucho.</div>@endif
 <form method="get" action="/presupuestos" class="row" style="margin:10px 0">
