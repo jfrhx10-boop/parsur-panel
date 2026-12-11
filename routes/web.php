@@ -241,6 +241,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/proveedores/{supplier}/iva', [SuppliersController::class, 'setVat'])->whereNumber('supplier');
     });
     Route::post('/actualizar', [SettingsController::class, 'refresh']);
+    Route::get('/sugerencias', [\App\Http\Controllers\SuggestionsController::class, 'index']);
+    Route::post('/sugerencias', [\App\Http\Controllers\SuggestionsController::class, 'store']);
+    Route::post('/sugerencias/{suggestion}/responder', [\App\Http\Controllers\SuggestionsController::class, 'reply'])->whereNumber('suggestion');
 
     Route::get('/mi-cuenta', [UsersController::class, 'account']);
     Route::post('/mi-cuenta/contrasena', [UsersController::class, 'updatePassword']);
@@ -259,6 +262,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/ajustes/marcas/{slug}/borrar', [SettingsController::class, 'deleteBrand'])->where('slug', '[a-z0-9-]+');
         Route::post('/ajustes/tienda', [SettingsController::class, 'saveWoo']);
         Route::post('/ajustes/ia', [SettingsController::class, 'saveAi']);
+        Route::post('/ajustes/github', [SettingsController::class, 'saveGithub']);
         Route::post('/ajustes/ia/probar', [SettingsController::class, 'testAi']);
         Route::post('/ajustes/tienda/desconectar', [SettingsController::class, 'disconnectWoo']);
         Route::post('/ajustes/factusol', [SettingsController::class, 'saveFactusol']);

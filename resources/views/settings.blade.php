@@ -55,6 +55,27 @@
 </div>
 
 <div class="card mt" style="max-width:720px">
+  <h2>Sugerencias a Claude (GitHub)
+    @if($ghTokenTail)<span class="badge b-instock">Conectado {{ $ghTokenTail }}</span>@else<span class="badge b-outofstock">Sin conectar</span>@endif
+  </h2>
+  <p class="muted small" style="margin-top:0">
+    Lo que se escribe en el botón «💡 Sugerencia» de cada sección se abre como tarea en el repositorio privado <strong>{{ $ghRepo }}</strong>.
+    Claude la lee, hace el cambio en el panel, contesta y la cierra; la respuesta se ve en <a href="/sugerencias">Sugerencias</a>.
+    El token se crea en <strong>github.com → Settings → Developer settings → Fine-grained tokens</strong>, solo para ese repositorio y con el permiso
+    <strong>Issues: Read and write</strong>. Se guarda cifrado y no se vuelve a mostrar.
+  </p>
+  <form method="post" action="/ajustes/github">
+    @csrf
+    <label for="ght">Token de GitHub (empieza por github_pat_)</label>
+    <input id="ght" type="password" name="gh_token" autocomplete="off" placeholder="{{ $ghTokenTail ? 'Déjalo vacío para mantener el actual' : 'github_pat_…' }}">
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button class="btn y" type="submit">Guardar y probar</button>
+      @if($ghTokenTail)<button class="btn ghost sm" type="submit" name="borrar" value="1" onclick="return confirm('¿Borrar el token de GitHub?')">Borrar token</button>@endif
+    </div>
+  </form>
+</div>
+
+<div class="card mt" style="max-width:720px">
   <h2>FactuSOL
     @if($fsConnected)<span class="badge b-instock">Conectado</span>@else<span class="badge b-outofstock">Sin conectar</span>@endif
   </h2>

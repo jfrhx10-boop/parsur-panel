@@ -116,6 +116,7 @@
         <div class="menu-h">{{ $u->name }}<br><small>{{ $u->roleLabel() }}</small></div>
         <a href="/mi-cuenta">Mi cuenta</a>
         <a href="/pendientes?ver=mias">Mis pendientes</a>
+        <a href="/sugerencias">💡 Sugerencias a Claude</a>
         <form method="post" action="/salir">@csrf<button class="linkbtn" type="submit">Salir</button></form>
       </div>
     </details>
@@ -144,6 +145,54 @@
   @if($errors->any())<div class="alert err">{{ $errors->first() }}</div>@endif
   @yield('content')
 </main>
+@php
+  $sgTitle = trim($__env->yieldContent('title', 'Panel'));
+  $sgArea = null;
+  foreach ($groups as [$gl, $gp, $gi]) { foreach ($gi as $it) { if (request()->is(...explode('|', $it[2]))) { $sgArea = $gl.' › '.$it[1]; break 2; } } }
+  $sgSection = request()->is('/') ? 'Resumen' : ($sgArea ? ($sgArea === $sgTitle || str_ends_with($sgArea, $sgTitle) ? $sgArea : $sgArea.' › '.$sgTitle) : $sgTitle);
+@endphp
+<button type="button" class="sg-btn" id="sgBtn" title="Escribe una mejora o un fallo de esta sección: le llega a Claude">💡 <span>Sugerencia</span></button>
+<dialog id="sgDlg" class="sg-dlg">
+  <form id="sgForm">
+    <div class="sg-h"><strong>💡 Sugerencia para Claude</strong><button type="button" class="sg-x" aria-label="Cerrar">×</button></div>
+    <div class="small muted">Sección: <b id="sgSec">{{ \Illuminate\Support\Str::limit($sgSection, 90) }}</b></div>
+    <textarea name="body" id="sgBody" rows="6" maxlength="5000" required placeholder="¿Qué cambiarías o qué falla aquí? Cuanto más concreto, mejor (qué botón, qué dato, qué esperabas)."></textarea>
+    <input type="hidden" name="section" value="{{ \Illuminate\Support\Str::limit($sgSection, 118, '') }}">
+    <input type="hidden" name="url" value="{{ \Illuminate\Support\Str::limit(request()->getRequestUri(), 490, '') }}">
+    <div class="row" style="gap:8px;margin-top:10px;align-items:center">
+      <button class="btn y" type="submit">Enviar</button>
+      <a class="btn ghost sm" href="/sugerencias">Ver mis sugerencias</a>
+      <span class="small muted" id="sgMsg"></span>
+    </div>
+  </form>
+</dialog>
+<style>
+.sg-btn{position:fixed;right:16px;bottom:16px;z-index:900;border:0;border-radius:999px;padding:9px 14px;background:#1f1f1f;color:#fff;font-weight:700;font-size:13.5px;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer}
+.sg-btn:hover{background:#000}
+@media (max-width:640px){.sg-btn span{display:none}.sg-btn{padding:10px 12px}}
+@media print{.sg-btn{display:none}}
+.sg-dlg{border:0;border-radius:14px;padding:16px 18px;width:min(94vw,560px);box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.sg-dlg::backdrop{background:rgba(0,0,0,.35)}
+.sg-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:16px}
+.sg-x{border:0;background:none;font-size:22px;cursor:pointer;line-height:1}
+.sg-dlg textarea{width:100%;margin-top:10px;box-sizing:border-box;font:inherit;padding:10px;border:1px solid #cfcfcf;border-radius:10px}
+</style>
+<script>
+(function(){
+  var b=document.getElementById('sgBtn'),d=document.getElementById('sgDlg'),f=document.getElementById('sgForm'),m=document.getElementById('sgMsg');
+  if(!b||!d||!d.showModal)return;
+  b.addEventListener('click',function(){m.textContent='';d.showModal();document.getElementById('sgBody').focus();});
+  d.querySelector('.sg-x').addEventListener('click',function(){d.close();});
+  f.addEventListener('submit',function(e){
+    e.preventDefault();var fd=new FormData(f),btn=f.querySelector('button[type=submit]');btn.disabled=true;m.textContent='Enviando…';
+    fetch('/sugerencias',{method:'POST',headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]').content},body:fd})
+      .then(function(r){if(!r.ok)throw 0;return r.json();})
+      .then(function(j){m.textContent='✓ '+j.msg;f.reset();setTimeout(function(){d.close();},2500);})
+      .catch(function(){m.textContent='No se ha podido enviar. Prueba otra vez.';})
+      .finally(function(){btn.disabled=false;});
+  });
+})();
+</script>
 <script>
 // Los menús desplegables se cierran al pulsar fuera o al abrir otro
 document.addEventListener('click',function(e){document.querySelectorAll('details.menu[open]').forEach(function(d){if(!d.contains(e.target))d.removeAttribute('open');});});

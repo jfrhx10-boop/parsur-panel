@@ -22,6 +22,8 @@ class SettingsController extends Controller
             'wooConnected' => WooClient::configured(),
             'wooKeyTail' => ($k = Setting::get('woo_key')) ? '…'.substr($k, -4) : null,
             'aiKeyTail' => ($k = Setting::get('ai_key')) ? '…'.substr($k, -4) : null,
+            'ghTokenTail' => ($k = Setting::get('gh_token')) ? '…'.substr($k, -4) : null,
+            'ghRepo' => \App\Services\GithubIssues::repo(),
             'aiModel' => \App\Services\AiDocReader::model(),
             'aiOn' => Setting::get('ai_on', '1') === '1',
             'aiUsage' => \App\Services\AiDocReader::monthUsage(),
@@ -74,6 +76,34 @@ class SettingsController extends Controller
         Activity::log('ajustes_ia', $data['ai_model']);
 
         return back()->with('ok', 'Lectura con IA conectada ('.$model.').'.($request->boolean('ai_on') ? '' : ' Ojo: está desactivada.'));
+    }
+
+    /** Conexión con GitHub para que las sugerencias del panel le lleguen a Claude. */
+    public function saveGithub(Request $request)
+    {
+        $data = $request->validate(['gh_token' => ['nullable', 'string', 'max:300'], 'borrar' => ['nullable']]);
+        if ($request->boolean('borrar')) {
+            Setting::put('gh_token', null);
+            Activity::log('ajustes_github', 'token borrado');
+
+            return back()->with('ok', 'Token de GitHub borrado: las sugerencias se guardan en el panel pero no le llegan a Claude solas.');
+        }
+        $token = trim((string) ($data['gh_token'] ?? '')) ?: Setting::get('gh_token');
+        if (! $token) {
+            return back()->withErrors(['gh_token' => 'Pega el token de GitHub.']);
+        }
+        try {
+            $repo = \App\Services\GithubIssues::ping($token);
+        } catch (\Throwable $e) {
+            return back()->withErrors(['gh_token' => $e->getMessage()]);
+        }
+        if (! empty($data['gh_token'])) {
+            Setting::put('gh_token', $token); // solo se guarda si funciona; nunca se vuelve a mostrar
+        }
+        Activity::log('ajustes_github', $repo);
+        $n = SuggestionsController::flushPending();
+
+        return back()->with('ok', 'GitHub conectado ('.$repo.').'.($n ? " Enviadas {$n} sugerencias pendientes." : ''));
     }
 
     public function testAi()
