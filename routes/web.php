@@ -34,9 +34,7 @@ Route::middleware('guest')->group(function () {
 
 // ===== Enlace firmado con el taller DLG (DLG Gestión): cada petición va firmada, sin sesión =====
 Route::get('/flota/clave', [\App\Http\Controllers\FlotaApiController::class, 'publicKey']);
-Route::post('/api/flota/cliente', [\App\Http\Controllers\FlotaApiController::class, 'customer'])->middleware('throttle:60,1');
 Route::post('/api/flota/taller', [\App\Http\Controllers\FlotaApiController::class, 'workshop'])->middleware('throttle:30,1');
-Route::post('/api/flota/estado', [\App\Http\Controllers\FlotaApiController::class, 'status'])->middleware('throttle:30,1');
 Route::post('/api/flota/ia', [\App\Http\Controllers\FlotaApiController::class, 'ai'])->middleware('throttle:20,1');
 
 // ===== Portal del cliente (acceso por enlace privado, sin usuario del panel) =====
@@ -80,8 +78,6 @@ Route::middleware('portal')->prefix('portal')->group(function () {
     Route::get('/pedidos/nuevo', [\App\Http\Controllers\PortalController::class, 'orderForm']);
     Route::post('/pedidos/nuevo', [\App\Http\Controllers\PortalController::class, 'orderStore']);
     Route::get('/pedidos/{order}', [\App\Http\Controllers\PortalController::class, 'order'])->whereNumber('order');
-    Route::get('/taller', [\App\Http\Controllers\PortalDlgController::class, 'index']);
-    Route::post('/taller/compartir', [\App\Http\Controllers\PortalDlgController::class, 'share']);
     Route::get('/contactos', [\App\Http\Controllers\PortalController::class, 'contacts']);
     Route::post('/contactos', [\App\Http\Controllers\PortalController::class, 'contactStore']);
     Route::post('/contactos/{contact}/borrar', [\App\Http\Controllers\PortalController::class, 'contactDelete'])->whereNumber('contact');

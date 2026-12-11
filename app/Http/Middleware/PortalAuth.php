@@ -69,7 +69,7 @@ class PortalAuth
             $n += count($m->alerts());
         }
         view()->share('pcAlerts', $n);
-        view()->share('pcDlg', $customer->dlg_share_at || \App\Services\DlgWorkshop::isClient($customer));
+        view()->share('pcDlg', false); // «Mi taller» desactivado: el enlace con DLG es solo para la flota del propio DLG
         view()->share('pcUnread', \App\Models\Message::where('customer_id', $customer->id)->where('from', 'parsur')->whereNull('read_at')->count());
 
         return $next($request);
