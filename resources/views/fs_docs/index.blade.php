@@ -62,6 +62,31 @@
     <a class="btn sm {{ $on ? '' : 'ghost' }}" href="/documentos/{{ $type }}?{{ http_build_query(array_filter(['orden' => $sk, 'dir' => $nd, 'estado' => $st, 'q' => $q, 'anio' => $year ?: null, 'desde' => $from, 'hasta' => $to], fn ($v) => $v !== null && $v !== '')) }}" title="Pulsa otra vez para invertir el orden">{{ $sl }}@if($on) {{ $dir === 'asc' ? '↑' : '↓' }}@endif</a>
   @endforeach
 </div>
+@if($type === 'entrada' && auth()->user()?->canSeeSales())
+<form id="facbar" class="card" method="post" action="/entradas/facturar" style="display:none;position:sticky;top:8px;z-index:20;margin-bottom:12px;border:2px solid var(--brand, #f5b800)">@csrf
+  <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
+    <div style="flex:2 1 260px"><b>Pasar a factura recibida</b><div class="small" id="facinfo"></div><div class="small" id="facwarn" style="color:#b00020"></div></div>
+    <div style="flex:1 1 150px"><label for="fac_no">Nº de su factura</label><input id="fac_no" name="their_no" maxlength="20" required value="{{ old('their_no') }}"></div>
+    <div style="flex:1 1 140px"><label for="fac_date">Fecha factura</label><input id="fac_date" type="date" name="date" required value="{{ old('date', now('Europe/Madrid')->format('Y-m-d')) }}"></div>
+    <div id="facin"></div>
+    <button class="btn" id="facbtn" type="submit">Crear factura</button>
+    <button class="btn ghost" type="button" onclick="document.querySelectorAll('.fac-sel:checked').forEach(c=>c.checked=false);facSelChanged()">Quitar marcas</button>
+  </div>
+  <p class="small muted" style="margin:6px 0 0">Como «Facturar entradas» de FactuSOL: las líneas se copian de las entradas, que quedan facturadas. El stock no se vuelve a sumar.</p>
+</form>
+<script>
+function facSelChanged(){
+  const cs=[...document.querySelectorAll('.fac-sel:checked')], bar=document.getElementById('facbar');
+  bar.style.display=cs.length?'block':'none'; if(!cs.length) return;
+  const pros=new Set(cs.map(c=>c.dataset.pro)), tot=cs.reduce((a,c)=>a+parseFloat(c.dataset.tot||0),0);
+  document.getElementById('facinfo').textContent=cs.length+(cs.length===1?' entrada':' entradas')+' ('+cs.map(c=>c.dataset.n+(c.dataset.su?' · '+c.dataset.su:'')).join(', ')+') · total '+tot.toLocaleString('es-ES',{style:'currency',currency:'EUR'})+' con IVA';
+  document.getElementById('facwarn').textContent=pros.size>1?'Has marcado entradas de proveedores distintos: una factura solo puede llevar entradas de un proveedor.':'';
+  document.getElementById('facbtn').disabled=pros.size>1;
+  document.getElementById('facin').innerHTML=cs.map(c=>'<input type="hidden" name="entradas[]" value="'+c.value+'">').join('');
+}
+document.getElementById('facbar').addEventListener('submit',e=>{const n=document.querySelectorAll('.fac-sel:checked').length;if(!confirm('¿Crear en FactuSOL la factura recibida '+document.getElementById('fac_no').value+' con '+n+(n===1?' entrada':' entradas')+'?'))e.preventDefault();});
+</script>
+@endif
 <div class="card">
   @if($docs->isEmpty())<p class="muted" style="margin:0">Nada con ese filtro. Si es la primera vez, sincroniza los documentos desde Ajustes.</p>
   @else
@@ -71,7 +96,7 @@
       @if($type === 'pedido' && $d->status !== 4)
         @include('fs_docs._order', ['d' => $d, 'p' => $progress[$d->id], 'party' => $p, 'partyUrl' => $p ? '/clientes/'.$p->id : null, 'hideParty' => false])
       @else
-        @include('fs_docs._row', ['d' => $d, 'party' => $p, 'partyUrl' => $p ? ($isEntrada ? '/proveedores-factusol/'.$p->id : '/clientes/'.$p->id) : null])
+        @include('fs_docs._row', ['d' => $d, 'party' => $p, 'partyUrl' => $p ? ($isEntrada ? '/proveedores-factusol/'.$p->id : '/clientes/'.$p->id) : null, 'facSel' => $type === 'entrada' && auth()->user()?->canSeeSales()])
       @endif
     @endforeach
   </div>

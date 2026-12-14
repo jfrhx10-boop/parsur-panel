@@ -91,6 +91,27 @@ class NewEntryController extends Controller
             : redirect('/documentos/entrada')->with('ok', "Entrada {$r['code']} creada en FactuSOL con {$r['lines']} líneas, total ".eur($r['total']).' con IVA.'.$nuevos);
     }
 
+    /** Pasa entradas pendientes de un proveedor a factura recibida (sin volver a sumar stock). */
+    public function invoiceEntries(Request $request)
+    {
+        abort_unless(auth()->user()->canSeeSales(), 403);
+        $data = $request->validate([
+            'entradas' => ['required', 'array', 'min:1', 'max:60'], 'entradas.*' => ['required', 'regex:/^\d{4}-\d+$/'],
+            'their_no' => ['required', 'string', 'max:20'], 'date' => ['required', 'date'],
+        ], ['entradas.required' => 'Marca las entradas que van en la factura.', 'their_no.required' => 'Pon el nº de la factura del proveedor.']);
+        $years = array_unique(array_map(fn ($v) => (int) explode('-', $v)[0], $data['entradas']));
+        if (count($years) !== 1 || $years[0] !== (int) substr($data['date'], 0, 4)) {
+            return back()->withErrors(['fs' => 'La fecha de la factura tiene que ser del mismo año que las entradas (FactuSOL lleva un fichero por año).'])->withInput();
+        }
+        try {
+            $r = (new EntryCreator)->invoiceEntries(array_map(fn ($v) => (int) explode('-', $v)[1], $data['entradas']), $data['their_no'], substr($data['date'], 0, 10));
+        } catch (\Throwable $e) {
+            return back()->withErrors(['fs' => $e->getMessage()])->withInput();
+        }
+
+        return redirect('/documentos/facturarec')->with('ok', "Factura recibida {$r['code']} creada en FactuSOL con las entradas ".implode(', ', $r['entries'])." ({$r['lines']} líneas, total ".eur($r['total']).' con IVA). Las entradas quedan facturadas; el stock no se toca.');
+    }
+
     public function remove(PanelEntrada $pe)
     {
         try {

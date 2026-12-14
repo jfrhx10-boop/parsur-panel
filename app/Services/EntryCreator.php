@@ -180,6 +180,189 @@ class EntryCreator
         return ['code' => $new, 'year' => $year, 'lines' => count($lines), 'total' => $total, 'name' => $this->name];
     }
 
+    /**
+     * Pasa una o varias entradas pendientes de un mismo proveedor a factura recibida, como «Facturar entradas» de FactuSOL:
+     * las líneas se copian de las entradas y cada una apunta a la suya (DOCLFR = 'E', DTPLFR = tipo, DCOLFR = nº),
+     * los importes son la suma de las entradas y las entradas quedan facturadas (ESTENT = 1).
+     * El stock NO se toca: ya lo sumaron las entradas.
+     *
+     * @param  int[]  $codes  nº de las entradas (del mismo ejercicio que $date)
+     */
+    public function invoiceEntries(array $codes, string $theirNo, string $date): array
+    {
+        $this->as('facturarec');
+        $fsLock = FsLock::hold($this->T);
+        $codes = array_values(array_unique(array_map('intval', array_filter($codes))));
+        $theirNo = mb_strtoupper(trim($theirNo));
+        if (! $codes) {
+            throw new RuntimeException('Marca al menos una entrada.');
+        }
+        if ($theirNo === '') {
+            throw new RuntimeException('Pon el nº de la factura del proveedor.');
+        }
+        $api = new FactusolClient;
+        $year = (int) substr($date, 0, 4) ?: (int) date('Y');
+        $in = implode(',', $codes);
+        $ents = $api->table($year, 'F_ENT', "CODENT IN ($in)");
+        if (count($ents) !== count($codes)) {
+            $found = array_map(fn ($e) => (int) $e['CODENT'], $ents);
+            throw new RuntimeException('No encuentro en FactuSOL '.$year.' la entrada '.implode(', ', array_diff($codes, $found)).'. Las entradas tienen que ser del mismo año que la factura.');
+        }
+        usort($ents, fn ($a, $b) => (int) $a['CODENT'] <=> (int) $b['CODENT']);
+        $pros = array_unique(array_map(fn ($e) => (int) $e['PROENT'], $ents));
+        if (count($pros) !== 1) {
+            throw new RuntimeException('Las entradas marcadas son de proveedores distintos: una factura solo puede llevar entradas de un proveedor.');
+        }
+        $codpro = $pros[0];
+        foreach ($ents as $e) {
+            if ((int) ($e['ESTENT'] ?? 0) !== 0) {
+                throw new RuntimeException("La entrada {$e['CODENT']} ya está facturada.");
+            }
+            foreach ($e as $k => $v) {
+                if (preg_match('/^(PDTO|PPPA|PPOR|PFIN|PRET)\d?ENT$/', $k) && (float) $v != 0) {
+                    throw new RuntimeException("La entrada {$e['CODENT']} lleva descuentos, portes o retención en el pie. Para no descuadrar importes, factúrala en FactuSOL.");
+                }
+            }
+        }
+        $dup = $api->table($year, 'F_FRE', "PROFRE = $codpro AND FACFRE = '".str_replace("'", "''", $theirNo)."'");
+        if ($dup) {
+            throw new RuntimeException("La factura $theirNo de este proveedor ya está en FactuSOL (factura recibida {$dup[0]['CODFRE']}).");
+        }
+        $pro = $api->record($year, 'F_PRO', "CODPRO = $codpro");
+        if (! $pro) {
+            throw new RuntimeException('No encuentro ese proveedor en FactuSOL.');
+        }
+
+        $last = $this->lastInSequence($api, $year);
+        $tc = (int) ($api->query($year, 'SELECT MAX(CODLFR) AS M FROM F_LFR')[0]['M'] ?? 0) ?: $last;
+        $th = $tc ? ($api->table($year, 'F_FRE', "CODFRE = $tc")[0] ?? null) : null;
+        $tl = $tc ? ($api->table($year, 'F_LFR', "CODLFR = $tc")[0] ?? null) : null;
+        if (! $th || ! $tl) {
+            throw new RuntimeException('No hay una factura recibida anterior en FactuSOL que sirva de plantilla.');
+        }
+        $new = $last + 1;
+        if ($api->table($year, 'F_FRE', "CODFRE = $new")) {
+            throw new RuntimeException("El nº $new de factura recibida ya existe en FactuSOL; revisa la numeración.");
+        }
+
+        // Líneas: las de cada entrada, en orden, apuntando a su entrada
+        $lines = [];
+        $pos = 0;
+        foreach ($ents as $e) {
+            $src = $api->table($year, 'F_LEN', "CODLEN = {$e['CODENT']}");
+            usort($src, fn ($a, $b) => (int) $a['POSLEN'] <=> (int) $b['POSLEN']);
+            foreach ($src as $l) {
+                $row = $tl;
+                foreach ($row as $k => $v) {
+                    if (str_ends_with($k, 'LFR')) {
+                        $lk = substr($k, 0, -3).'LEN';
+                        if (array_key_exists($lk, $l)) {
+                            $row[$k] = $l[$lk];
+                        } elseif (is_string($v)) {
+                            $row[$k] = '';
+                        } elseif (is_numeric($v)) {
+                            $row[$k] = 0;
+                        }
+                    }
+                }
+                $row['TIPLFR'] = $th['TIPFRE'] ?? '1';
+                $row['CODLFR'] = $new;
+                $row['POSLFR'] = ++$pos;
+                $row['DOCLFR'] = 'E';
+                $row['DTPLFR'] = (string) ($e['TIPENT'] ?? '1');
+                $row['DCOLFR'] = (int) $e['CODENT'];
+                if (array_key_exists('EJELFR', $row)) {
+                    $row['EJELFR'] = '';
+                }
+                $lines[] = $row;
+            }
+        }
+        if (! $lines) {
+            throw new RuntimeException('Las entradas marcadas no tienen líneas.');
+        }
+
+        // Cabecera: plantilla limpia + suma de los importes de las entradas
+        $h = $th;
+        foreach ($h as $k => $v) {
+            if (preg_match('/^(NET|BAS|IIVA|IREC|IRET|IDTO|IPPA|IPOR|IFIN|PDTO|PPPA|PPOR|PFIN|PRET)\d?FRE$|^TOTFRE$/', $k) && is_numeric($v)) {
+                $h[$k] = 0;
+            }
+        }
+        foreach (['OB1', 'OB2', 'REF', 'PED', 'PAS', 'TRZ', 'COM', 'TPO', 'ALB', 'FAC', 'VEN', 'PDF', 'IMG', 'BIN', 'EER', 'TRA'] as $p) {
+            if (array_key_exists($p.'FRE', $h) && is_string($h[$p.'FRE'])) {
+                $h[$p.'FRE'] = '';
+            }
+        }
+        foreach ($ents as $e) {
+            foreach ($e as $k => $v) {
+                if (preg_match('/^(NET|BAS|IIVA|IREC|IDTO|IPPA|IPOR|IFIN)\d?ENT$|^TOTENT$/', $k) && is_numeric($v)) {
+                    $fk = substr($k, 0, -3).'FRE';
+                    if (array_key_exists($fk, $h)) {
+                        $h[$fk] = round((float) $h[$fk] + (float) $v, 2);
+                    }
+                }
+            }
+        }
+        foreach (['PIVA1', 'PIVA2', 'PIVA3', 'TIVA1', 'TIVA2', 'TIVA3', 'TIV', 'REQ', 'ALM'] as $p) {
+            if (array_key_exists($p.'FRE', $h) && array_key_exists($p.'ENT', $ents[0])) {
+                $h[$p.'FRE'] = $ents[0][$p.'ENT'];
+            }
+        }
+        $today = now('Europe/Madrid');
+        $h['CODFRE'] = $new;
+        $h['FECFRE'] = $date.'T00:00:00';
+        if (array_key_exists('FROFRE', $h)) {
+            $h['FROFRE'] = $date.'T00:00:00';
+        }
+        if (array_key_exists('HORFRE', $h)) {
+            $h['HORFRE'] = '1900-01-01T'.$today->format('H:i:s');
+        }
+        $h['ESTFRE'] = 0;
+        $h['PROFRE'] = $codpro;
+        $h['FACFRE'] = mb_substr($theirNo, 0, 20);
+        $map = ['PNO' => 'NOFPRO', 'PDO' => 'DOMPRO', 'PPO' => 'POBPRO', 'PCP' => 'CPOPRO', 'PPR' => 'PROPRO', 'PNI' => 'NIFPRO', 'PTE' => 'TELPRO'];
+        foreach ($map as $a => $b) {
+            if (array_key_exists($a.'FRE', $h)) {
+                $h[$a.'FRE'] = (string) ($pro[$b] ?? '');
+            }
+        }
+        if (array_key_exists('FOPFRE', $h) && ($pro['FPAPRO'] ?? '') !== '') {
+            $h['FOPFRE'] = (string) $pro['FPAPRO'];
+        }
+        $total = round((float) $h['TOTFRE'], 2);
+
+        $api->insert($year, 'F_FRE', $h);
+        foreach ($lines as $row) {
+            $api->insert($year, 'F_LFR', $row);
+        }
+        $chk = $api->table($year, 'F_FRE', "CODFRE = $new")[0] ?? null;
+        $nl = count($api->table($year, 'F_LFR', "CODLFR = $new"));
+        if (! $chk || $nl !== count($lines)) {
+            throw new RuntimeException("Factura recibida $new escrita, pero la comprobación no cuadra (cabecera ".($chk ? 'sí' : 'NO').", líneas $nl de ".count($lines).'). Revísala en FactuSOL; las entradas siguen sin facturar.');
+        }
+        $bad = [];
+        foreach ($ents as $e) {
+            try {
+                $api->update($year, 'F_ENT', ['TIPENT' => $e['TIPENT'] ?? '1', 'CODENT' => (int) $e['CODENT'], 'ESTENT' => 1]);
+            } catch (\Throwable $ex) {
+            }
+            $back = $api->table($year, 'F_ENT', "CODENT = {$e['CODENT']}")[0] ?? null;
+            if (! $back || (int) ($back['ESTENT'] ?? 0) !== 1) {
+                $bad[] = (int) $e['CODENT'];
+            }
+        }
+        Activity::log('entradas_facturadas', "Factura recibida $new ($theirNo) ← entradas ".implode(', ', $codes)." · proveedor $codpro");
+        try {
+            (new FactusolDocs)->quick(['facturarec', 'entrada'], 10, true);
+        } catch (\Throwable $e) {
+        }
+        if ($bad) {
+            throw new RuntimeException("Factura recibida $new creada, pero no he podido marcar como facturada la entrada ".implode(', ', $bad).'. Márcala en FactuSOL.');
+        }
+
+        return ['code' => $new, 'year' => $year, 'lines' => count($lines), 'total' => $total, 'entries' => $codes, 'codpro' => $codpro];
+    }
+
     /** Desde aquí el panel mueve el stock al crear/quitar (lo anterior se creó sin moverlo). */
     public const STOCK_SINCE = '2026-11-17 18:00:00';
 

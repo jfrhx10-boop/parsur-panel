@@ -156,6 +156,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/nueva-entrada/articulo', [\App\Http\Controllers\NewEntryController::class, 'article'])->middleware('sales');
     Route::get('/nueva-entrada/{supplier}', [\App\Http\Controllers\NewEntryController::class, 'form'])->whereNumber('supplier')->middleware('sales');
     Route::post('/nueva-entrada/{supplier}', [\App\Http\Controllers\NewEntryController::class, 'store'])->whereNumber('supplier')->middleware('sales');
+    Route::post('/entradas/facturar', [\App\Http\Controllers\NewEntryController::class, 'invoiceEntries'])->middleware('sales');
     Route::post('/entradas-panel/{pe}/quitar', [\App\Http\Controllers\NewEntryController::class, 'remove'])->whereNumber('pe')->middleware('sales');
     Route::post('/albaranes-panel/{pa}/quitar', [\App\Http\Controllers\OrderReceiptsController::class, 'albaranDirectoQuitar'])->whereNumber('pa')->middleware('sales');
     Route::view('/imprimir-varios', 'print_batch');

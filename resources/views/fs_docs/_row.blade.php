@@ -4,6 +4,7 @@
 @endphp
 <details class="doc t-{{ $d->type }} st-{{ $d->statusClass() }}"{{ $open ? ' open' : '' }} data-print="/documentos/{{ $d->type }}/{{ $d->year }}/{{ $d->code }}/pdf">
   <summary>
+    @if($d->type === 'entrada' && (int) $d->status === 0 && ($facSel ?? false))<input type="checkbox" class="fac-sel" value="{{ $d->year }}-{{ $d->code }}" data-pro="{{ $d->codpro }}" data-tot="{{ $d->total }}" data-n="{{ $d->code }}" data-su="{{ $d->ext_ref }}" title="Marcar para pasar a factura recibida" onclick="event.stopPropagation()" onchange="facSelChanged()" style="width:18px;height:18px;margin:0 8px 0 0;flex:none">@endif
     <span class="doc-ic">{!! \App\Services\Icons::svg('doc-'.$d->type) !!}</span>
     <span class="doc-main">
       <span class="doc-n" style="white-space:nowrap">{{ $d->typeLabel() }} <b>{{ $d->number() }}</b> <span class="doc-d">{{ $d->date?->format('d/m/Y') }}</span>@if(in_array($d->type, ['entrada', 'facturarec'], true) && $d->ext_ref) <span class="doc-d">· {{ $d->type === 'facturarec' ? 'su factura' : 'su albarán' }} <b style="color:var(--ink)">{{ $d->ext_ref }}</b></span>@endif</span>
