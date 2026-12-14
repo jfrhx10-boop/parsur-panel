@@ -73,6 +73,21 @@ class SupplierNote extends Model
         return $this->received_at ? 'Recepción confirmada' : 'Por revisar';
     }
 
+    /** Importe del documento: base (sin IVA) y total con IVA tal como los leyó la IA; si no, la suma de las líneas como base. */
+    public function amounts(): array
+    {
+        $ai = $this->aiArray();
+        $done = ($ai['status'] ?? '') === 'done';
+        $sum = 0.0;
+        foreach ($this->linesArray() as $l) {
+            $sum += (float) ($l['qty'] ?? 0) * (float) ($l['cost'] ?? 0);
+        }
+        $base = $done && isset($ai['base']) && $ai['base'] !== null ? (float) $ai['base'] : ($sum > 0 ? round($sum, 2) : null);
+        $total = $done && isset($ai['total']) && $ai['total'] !== null ? (float) $ai['total'] : null;
+
+        return ['base' => $base, 'total' => $total];
+    }
+
     /** Llegó por correo (Zapier) y todavía no se ha leído: lo lee el navegador al abrir la lista. */
     public function pendingRead(): bool
     {

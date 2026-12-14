@@ -16,7 +16,7 @@
 </div>
 <div class="card mt"><div class="scroll">
   <table class="tbl">
-    <thead><tr><th>Subido</th><th>Proveedor</th><th>Tipo</th><th>Su nº</th><th>Fecha</th><th class="num">Líneas</th><th>Estado</th><th></th></tr></thead>
+    <thead><tr><th>Subido</th><th>Proveedor</th><th>Tipo</th><th>Su nº</th><th>Fecha</th><th class="num">Líneas</th><th class="num">Importe</th><th>Estado</th><th></th></tr></thead>
     <tbody>
     @forelse($notes as $n)
       <tr @if($n->pendingRead()) data-pending="{{ $n->id }}" data-name="{{ $n->file_name }}"@endif>
@@ -25,12 +25,18 @@
         <td class="small">{{ $n->isInvoice() ? 'Factura' : 'Albarán' }}</td><td>{{ $n->their_no ?: '—' }}</td>
         <td class="small">{{ $n->date?->format('d/m/Y') }}</td>
         <td class="num">{{ count($n->linesArray()) }}</td>
+        @php $am = $n->amounts(); @endphp
+        <td class="num" style="white-space:nowrap">@if($am['base'] !== null)<strong>{{ eur($am['base']) }}</strong><div class="small muted">sin IVA</div>@if($am['total'] !== null)<div class="small">{{ eur($am['total']) }} con IVA</div>@endif @else<span class="muted">—</span>@endif</td>
         <td><span class="badge {{ $n->entry_code || $n->received_at ? 'ok' : 'warn' }}">{{ $n->stateLabel() }}</span>@if($n->pendingRead())<div class="small muted">📧 {{ \Illuminate\Support\Str::limit($n->file_name, 40) }}</div>@endif</td>
         <td class="num" style="white-space:nowrap"><a class="btn ghost sm" href="/albaranes-proveedor/{{ $n->id }}">Abrir</a>
           @if(auth()->user()->canSeeSales() || $n->user_id === auth()->id())<form method="post" action="/albaranes-proveedor/{{ $n->id }}/borrar" style="display:inline" onsubmit="return confirm('¿Borrar este documento subido?{{ $n->entry_code ? ' Lo creado en FactuSOL ('.$n->docLabel().' '.$n->entry_code.') NO se borra: para quitarlo, ábrelo y pulsa Deshacer.' : '' }}')">@csrf<button class="btn ghost sm" type="submit" style="color:var(--bad)">🗑 Borrar</button></form>@endif</td>
       </tr>
-    @empty<tr><td colspan="8" class="muted">Todavía no se ha subido ningún documento.</td></tr>@endforelse
+    @empty<tr><td colspan="9" class="muted">Todavía no se ha subido ningún documento.</td></tr>@endforelse
     </tbody>
+    @if($notes->isNotEmpty())
+      @php $pb = 0; $pt = 0; foreach ($notes as $n) { $am = $n->amounts(); $pb += (float) ($am['base'] ?? 0); $pt += (float) ($am['total'] ?? 0); } @endphp
+      <tfoot><tr><td colspan="6" class="num"><strong>Total de esta página</strong></td><td class="num" style="white-space:nowrap"><strong>{{ eur($pb) }}</strong><div class="small muted">sin IVA</div>@if($pt > 0)<div class="small">{{ eur($pt) }} con IVA*</div>@endif</td><td colspan="2" class="small muted">@if($pt > 0)* Con IVA solo suman los documentos que la IA ha leído con su total.@endif</td></tr></tfoot>
+    @endif
   </table>
 </div></div>
 @if($notes->hasPages())

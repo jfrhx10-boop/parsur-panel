@@ -89,7 +89,20 @@ class FsDocsController extends Controller
                     ->orWhereIn('id', $docIds));
             }
         }
-        $docs = $query->orderByDesc('date')->orderByDesc('code')->with('lines')->paginate(\App\Support\PerPage::get($request))->withQueryString();
+        // Orden elegido en la barra «Ordenar por» (fecha, nº, cliente/proveedor, su nº de factura o albarán, importe)
+        $sort = (string) $request->query('orden', 'fecha');
+        $dir = $request->query('dir') === 'asc' ? 'asc' : 'desc';
+        $cols = ['fecha' => 'date', 'numero' => 'code', 'nombre' => 'customer_name', 'sunumero' => 'ext_ref', 'importe' => 'total'];
+        if (! isset($cols[$sort])) {
+            $sort = 'fecha';
+        }
+        $sumBase = (clone $query)->sum('base');
+        $count = (clone $query)->count();
+        $query->orderBy($cols[$sort], $dir);
+        if ($sort !== 'fecha') {
+            $query->orderByDesc('date');
+        }
+        $docs = $query->orderBy('code', $sort === 'fecha' ? $dir : 'desc')->with('lines')->paginate(\App\Support\PerPage::get($request))->withQueryString();
 
         $codes = $docs->pluck(in_array($type, ['entrada', 'facturarec', 'pedidoprov'], true) ? 'codpro' : 'codcli')->filter()->unique();
         $parties = in_array($type, ['entrada', 'facturarec', 'pedidoprov'], true)
@@ -103,12 +116,9 @@ class FsDocsController extends Controller
         }
 
         $years = FsDoc::where('type', $type)->groupBy('year')->orderByDesc('year')->pluck('year');
-        $sumBase = (clone $query)->sum('base');
-        $count = (clone $query)->count();
-
         $mark = self::mark($type);
 
-        return view('fs_docs.index', compact('type', 'q', 'year', 'st', 'docs', 'parties', 'years', 'sumBase', 'count', 'progress', 'mark', 'from', 'to'));
+        return view('fs_docs.index', compact('type', 'q', 'year', 'st', 'docs', 'parties', 'years', 'sumBase', 'count', 'progress', 'mark', 'from', 'to', 'sort', 'dir'));
     }
 
     /** Huella del estado de un tipo de documento (para saber si FactuSOL ha traído cambios desde que se pintó la lista). */

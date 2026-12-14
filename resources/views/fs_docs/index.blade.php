@@ -51,6 +51,17 @@
   @include('partials_dates', ['base' => '/documentos/'.$type])
 </form>
 
+@php
+  $sortOpts = ['fecha' => 'Fecha', 'numero' => 'Nº', 'nombre' => $isEntrada ? 'Proveedor' : 'Cliente', 'sunumero' => $type === 'facturarec' ? 'Nº de su factura' : ($isEntrada ? 'Nº de su albarán' : 'Máquina / su nº'), 'importe' => 'Importe'];
+  if (! $isEntrada) { unset($sortOpts['sunumero']); }
+@endphp
+<div class="row no-print" style="gap:6px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+  <span class="small muted">Ordenar por:</span>
+  @foreach($sortOpts as $sk => $sl)
+    @php $on = $sort === $sk; $nd = $on ? ($dir === 'asc' ? 'desc' : 'asc') : ($sk === 'nombre' || $sk === 'sunumero' ? 'asc' : 'desc'); @endphp
+    <a class="btn sm {{ $on ? '' : 'ghost' }}" href="/documentos/{{ $type }}?{{ http_build_query(array_filter(['orden' => $sk, 'dir' => $nd, 'estado' => $st, 'q' => $q, 'anio' => $year ?: null, 'desde' => $from, 'hasta' => $to], fn ($v) => $v !== null && $v !== '')) }}" title="Pulsa otra vez para invertir el orden">{{ $sl }}@if($on) {{ $dir === 'asc' ? '↑' : '↓' }}@endif</a>
+  @endforeach
+</div>
 <div class="card">
   @if($docs->isEmpty())<p class="muted" style="margin:0">Nada con ese filtro. Si es la primera vez, sincroniza los documentos desde Ajustes.</p>
   @else
