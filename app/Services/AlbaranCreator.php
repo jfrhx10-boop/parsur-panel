@@ -321,6 +321,36 @@ class AlbaranCreator
         return ['code' => $new, 'lines' => count($lines), 'total' => $total];
     }
 
+    /**
+     * Borra de FactuSOL un albarán creado por el panel que se ha quedado sin su registro en el panel
+     * (p. ej. un «Quitar» que devolvió las líneas al pedido pero no llegó a borrar el albarán).
+     * No toca el pedido: se usa cuando el pedido ya está servido por otro albarán.
+     */
+    public function removeOrphan(int $year, int $alb): void
+    {
+        $api = new FactusolClient;
+        $h = $api->table($year, 'F_ALB', "CODALB = $alb")[0] ?? null;
+        if (! $h) {
+            throw new RuntimeException("El albarán $alb no existe en FactuSOL.");
+        }
+        if ((int) ($h['ESTALB'] ?? 0) !== 0) {
+            throw new RuntimeException("El albarán $alb ya está facturado; no se borra.");
+        }
+        if (! str_contains((string) ($h['OB1ALB'] ?? ''), 'reado desde el panel')) {
+            throw new RuntimeException("El albarán $alb no lo creó el panel; bórralo en FactuSOL.");
+        }
+        if (PanelAlbaran::where('year', $year)->where('albaran_code', $alb)->whereNull('removed_at')->exists()) {
+            throw new RuntimeException("El albarán $alb sigue registrado en el panel: usa «Quitar» en su pedido.");
+        }
+        $api->delete($year, 'F_LAL', "CODLAL = $alb");
+        $api->delete($year, 'F_ALB', "CODALB = $alb");
+        if (count($api->table($year, 'F_ALB', "CODALB = $alb")) + count($api->table($year, 'F_LAL', "CODLAL = $alb"))) {
+            throw new RuntimeException("No se ha borrado del todo el albarán $alb; revísalo en FactuSOL.");
+        }
+        $this->dropLocal($year, $alb);
+        Activity::log('albaran_quitado', "alb $alb (suelto, sin registro en el panel; pedido sin tocar)");
+    }
+
     /** Trae ya a la lista del panel el albarán (y el estado del pedido) que acabamos de tocar en FactuSOL. */
     private function dropLocal(int $year, int $alb): void
     {
