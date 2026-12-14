@@ -139,6 +139,54 @@ class FsDocsController extends Controller
         return response()->json(['changed' => self::mark($type) !== (string) $request->query('m')]);
     }
 
+    /**
+     * Fecha y medio del cobro de las facturas cobradas, leídos de FactuSOL (F_LCO, cobros de facturas).
+     * ?c=2026-1192,2026-1270 → {"2026-1192": {"fecha":"10/12/2026","medio":"…","importe":446.99}}
+     */
+    public function cobros(Request $request)
+    {
+        $this->guard('factura');
+        $byYear = [];
+        foreach (array_slice(explode(',', (string) $request->query('c')), 0, 120) as $k) {
+            if (preg_match('/^(\d{4})-(\d{1,7})$/', trim($k), $m)) {
+                $byYear[(int) $m[1]][] = (int) $m[2];
+            }
+        }
+        $out = [];
+        try {
+            $api = new \App\Services\FactusolClient;
+            $terms = \Illuminate\Support\Facades\DB::table('payment_terms')->pluck('name', 'code')->all();
+            foreach ($byYear as $year => $codes) {
+                $in = implode(',', array_unique($codes));
+                $fop = [];
+                foreach ($api->query($year, "SELECT CODFAC, FOPFAC FROM F_FAC WHERE TIPFAC='1' AND CODFAC IN ($in)") as $f) {
+                    $fop[(int) $f['CODFAC']] = trim((string) ($terms[$f['FOPFAC']] ?? $f['FOPFAC'] ?? ''));
+                }
+                foreach ($api->query($year, "SELECT CFALCO, FECLCO, IMPLCO, CPTLCO FROM F_LCO WHERE TFALCO='1' AND CFALCO IN ($in) ORDER BY FECLCO") as $l) {
+                    $code = (int) $l['CFALCO'];
+                    $cpt = (string) ($l['CPTLCO'] ?? '');
+                    if (preg_match('/remesa\s*:?\s*(\d+)/i', $cpt, $m)) {
+                        $medio = 'Remesa de recibos nº '.$m[1];
+                    } else {
+                        $medio = $fop[$code] ?? '';
+                    }
+                    $key = $year.'-'.$code;
+                    $prev = $out[$key] ?? null;
+                    $out[$key] = [
+                        'fecha' => \Illuminate\Support\Carbon::parse($l['FECLCO'])->format('d/m/Y'),
+                        'medio' => $medio ?: 'sin medio indicado',
+                        'importe' => round((float) $l['IMPLCO'] + (float) ($prev['importe'] ?? 0), 2),
+                        'veces' => ($prev['veces'] ?? 0) + 1,
+                    ];
+                }
+            }
+        } catch (\Throwable $e) {
+            return response()->json(['error' => 'FactuSOL no responde ahora mismo.'], 200);
+        }
+
+        return response()->json($out);
+    }
+
     /** Hoja imprimible / PDF de un documento. */
     public function print(string $type, int $year, int $code)
     {

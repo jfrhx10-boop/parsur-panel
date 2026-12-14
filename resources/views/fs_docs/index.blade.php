@@ -84,6 +84,20 @@
     @if($docs->hasMorePages())<a class="btn ghost sm" href="{{ $docs->nextPageUrl() }}">Siguientes →</a>@endif
   </div>
 @endif
+@if($type === 'factura')
+<script>
+// Fecha y medio del cobro de las facturas cobradas (se leen de FactuSOL después de pintar la lista)
+(function(){
+  var els=[].slice.call(document.querySelectorAll('[data-cobro]'));if(!els.length)return;
+  var keys=els.map(function(e){return e.getAttribute('data-cobro');});
+  fetch('/documentos/factura/cobros?c='+encodeURIComponent(keys.join(',')),{headers:{Accept:'application/json'}}).then(function(r){return r.json();}).then(function(j){
+    if(j.error)return;
+    els.forEach(function(e){var c=j[e.getAttribute('data-cobro')];if(!c)return;
+      e.textContent='Cobrada el '+c.fecha+' · '+c.medio+(c.veces>1?' ('+c.veces+' cobros)':'');});
+  }).catch(function(){});
+})();
+</script>
+@endif
 <div id="fsnew" class="toast" hidden style="cursor:pointer;right:auto;left:18px"><b>FactuSOL tiene cambios nuevos</b><div class="small">Pulsa para actualizar la lista</div></div>
 <script>
 (function(){
