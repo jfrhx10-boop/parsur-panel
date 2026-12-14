@@ -98,6 +98,9 @@ class FsDocsController extends Controller
         }
         $sumBase = (clone $query)->sum('base');
         $count = (clone $query)->count();
+        if (in_array($sort, ['sunumero', 'nombre'], true)) {
+            $query->orderByRaw("({$cols[$sort]} IS NULL OR {$cols[$sort]} = '')"); // los que no lo tienen, al final
+        }
         $query->orderBy($cols[$sort], $dir);
         if ($sort !== 'fecha') {
             $query->orderByDesc('date');
