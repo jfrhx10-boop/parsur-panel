@@ -269,6 +269,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/ajustes/ia/probar', [SettingsController::class, 'testAi']);
         Route::post('/ajustes/tienda/desconectar', [SettingsController::class, 'disconnectWoo']);
         Route::post('/ajustes/factusol', [SettingsController::class, 'saveFactusol']);
+        Route::post('/ajustes/formas-pago/nueva', [\App\Http\Controllers\FsTermsController::class, 'createFop']);
+        Route::post('/clientes/{customer}/condiciones', [\App\Http\Controllers\FsTermsController::class, 'customerTerms'])->whereNumber('customer');
+        Route::post('/albaranes/{year}/{code}/forma-pago', [\App\Http\Controllers\FsTermsController::class, 'albaranFop'])->whereNumber(['year', 'code']);
         Route::post('/ajustes/factusol/consulta', [SettingsController::class, 'queryFactusol']);
         Route::get('/ajustes/auditoria', [SettingsController::class, 'audit']);
         Route::get('/ajustes/factusol/peek', [SettingsController::class, 'peek']);
