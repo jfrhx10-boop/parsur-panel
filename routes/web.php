@@ -217,6 +217,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/clientes', [CustomersController::class, 'index']);
     Route::get('/clientes/nuevo', [CustomersController::class, 'createForm'])->middleware('sales');
     Route::post('/clientes/nuevo', [CustomersController::class, 'create'])->middleware('sales');
+    Route::post('/clientes/leer-datos', [CustomersController::class, 'parseText'])->middleware('sales');
     Route::get('/clientes-sugerir', [CustomersController::class, 'suggest']);
     Route::get('/clientes/{customer}', [CustomersController::class, 'show'])->whereNumber('customer');
     Route::post('/clientes/{customer}/notas', [CustomersController::class, 'addNote'])->whereNumber('customer');

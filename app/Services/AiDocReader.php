@@ -321,4 +321,50 @@ TXT;
             'required' => ['doc_type', 'supplier_name', 'supplier_nif', 'number', 'date', 'lines', 'base', 'vat_amount', 'total', 'ship_to', 'read_issues'],
         ];
     }
+
+    /**
+     * Saca los datos de un cliente de un texto pegado (mensaje de WhatsApp o correo).
+     *
+     * @return array<string,string>
+     */
+    public static function customerFromText(string $text): array
+    {
+        $key = Setting::get('ai_key');
+        if (! $key || ! self::enabled()) {
+            throw new \RuntimeException('La lectura con IA no está activada.');
+        }
+        $schema = ['type' => 'object', 'properties' => [
+            'name' => ['type' => 'string', 'description' => 'Nombre fiscal: persona (nombre y apellidos) o razón social de la empresa'],
+            'nif' => ['type' => 'string', 'description' => 'DNI, NIE o CIF sin espacios ni guiones, en mayúsculas'],
+            'address' => ['type' => 'string', 'description' => 'Calle, número, piso o polígono/parcela de la dirección FISCAL (o la única que haya), sin código postal ni población'],
+            'postcode' => ['type' => 'string'], 'city' => ['type' => 'string', 'description' => 'Población (si hay pedanía y municipio: «PEDANÍA (MUNICIPIO)»)'],
+            'province' => ['type' => 'string'], 'phone' => ['type' => 'string', 'description' => '9 cifras, sin prefijo 34'],
+            'email' => ['type' => 'string'],
+            'shipping' => ['type' => 'string', 'description' => 'Dirección de envío completa en una línea SOLO si es distinta de la fiscal; si no, vacío'],
+        ], 'required' => ['name', 'nif', 'address', 'postcode', 'city', 'province', 'phone', 'email', 'shipping']];
+        $body = [
+            'model' => self::model(), 'max_tokens' => 1500,
+            'system' => 'Extraes datos de clientes de mensajes en español para darlos de alta en un programa de facturación. No inventes nada: si un dato no aparece, déjalo vacío. Si falta el código postal pero la población es inequívoca, puedes ponerlo. La provincia se deduce del código postal. Las líneas de WhatsApp empiezan con «[hora, fecha] teléfono:»; ese teléfono es el del cliente.',
+            'tools' => [['name' => 'cliente', 'description' => 'Datos del cliente', 'input_schema' => $schema]],
+            'tool_choice' => ['type' => 'tool', 'name' => 'cliente'],
+            'messages' => [['role' => 'user', 'content' => mb_substr($text, 0, 4000)]],
+        ];
+        $res = Http::timeout(60)->connectTimeout(10)->withHeaders(['x-api-key' => $key, 'anthropic-version' => '2023-06-01', 'content-type' => 'application/json'])
+            ->post('https://api.anthropic.com/v1/messages', $body);
+        if (! $res->successful()) {
+            throw new \RuntimeException(self::apiError($res->status(), (string) $res->body()));
+        }
+        $data = null;
+        foreach ($res->json('content') ?? [] as $c) {
+            if (($c['type'] ?? '') === 'tool_use') {
+                $data = $c['input'] ?? null;
+            }
+        }
+        if (! is_array($data)) {
+            throw new \RuntimeException('La IA no ha devuelto los datos.');
+        }
+        self::usage((int) $res->json('usage.input_tokens'), (int) $res->json('usage.output_tokens'));
+
+        return array_map(fn ($v) => is_string($v) ? trim($v) : '', $data);
+    }
 }

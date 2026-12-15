@@ -429,4 +429,16 @@ class CustomersController extends Controller
 
         return redirect($c ? '/clientes/'.$c->id : '/clientes')->with('ok', "Cliente {$r['code']} ({$r['name']}) creado en FactuSOL.");
     }
+
+    /** Lee los datos de un cliente de un texto pegado (WhatsApp, correo) para rellenar el formulario de alta. */
+    public function parseText(Request $request)
+    {
+        abort_unless(auth()->user()->canSeeSales(), 403);
+        $d = $request->validate(['texto' => ['required', 'string', 'max:4000']]);
+        try {
+            return response()->json(['ok' => true, 'data' => \App\Services\AiDocReader::customerFromText($d['texto'])]);
+        } catch (\Throwable $e) {
+            return response()->json(['ok' => false, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+        }
+    }
 }

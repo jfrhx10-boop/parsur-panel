@@ -357,6 +357,16 @@ class PaidOrders
                     QuoteLine::create(['quote_id' => $quote->id, 'pos' => ++$pos, 'art' => Sigaus::ART, 'description' => 'Tasa Sigaus', 'qty' => $qty, 'price' => $sig, 'discount' => 0, 'total' => round($qty * $sig, 2)]);
                 }
             }
+            // Cobros de presupuestos hechos en la web (P-AAAA-NNNN): las piezas vienen como «cuotas» sin referencia.
+            foreach ($o['fee_lines'] ?? [] as $fl) {
+                $amt = round((float) ($fl['total'] ?? 0), 4);
+                $fname = trim((string) ($fl['name'] ?? ''));
+                if ($fname === '' || preg_match('/sigaus/i', $fname)) {
+                    continue;
+                }
+                $noRef++;
+                QuoteLine::create(['quote_id' => $quote->id, 'pos' => ++$pos, 'art' => null, 'description' => mb_substr(mb_strtoupper($fname), 0, 255), 'qty' => 1, 'price' => $amt, 'discount' => 0, 'total' => $amt]);
+            }
             $ship = (float) ($o['shipping_total'] ?? 0);
             if ($ship > 0) {
                 $p = QuotesController::findArticle('PORTE');
