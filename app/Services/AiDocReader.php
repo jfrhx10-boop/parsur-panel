@@ -346,8 +346,8 @@ TXT;
             'model' => self::model(), 'max_tokens' => 1500,
             'system' => 'Extraes datos de clientes de mensajes en español para darlos de alta en un programa de facturación. No inventes nada: si un dato no aparece, déjalo vacío. Si falta el código postal pero la población es inequívoca, puedes ponerlo. La provincia se deduce del código postal. Las líneas de WhatsApp empiezan con «[hora, fecha] teléfono:»; ese teléfono es el del cliente.',
             'tools' => [['name' => 'cliente', 'description' => 'Datos del cliente', 'input_schema' => $schema]],
-            'tool_choice' => ['type' => 'tool', 'name' => 'cliente'],
-            'messages' => [['role' => 'user', 'content' => mb_substr($text, 0, 4000)]],
+            'tool_choice' => ['type' => 'auto'],
+            'messages' => [['role' => 'user', 'content' => "Llama a la herramienta «cliente» con los datos de este texto:\n\n".mb_substr($text, 0, 4000)]],
         ];
         $res = Http::timeout(60)->connectTimeout(10)->withHeaders(['x-api-key' => $key, 'anthropic-version' => '2023-06-01', 'content-type' => 'application/json'])
             ->post('https://api.anthropic.com/v1/messages', $body);
