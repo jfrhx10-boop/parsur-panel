@@ -22,7 +22,7 @@
 @php
   $stList = \App\Models\FsDoc::statuses($type);
   $keepQ = collect(request()->query())->except(['recientes', 'mes', 'tri', 'desde', 'hasta', 'page'])->all();
-  $qurl = fn (array $extra) => '/documentos/'.$type.'?'.http_build_query($keepQ + $extra);
+  $qurl = fn (array $extra) => '/documentos/'.$type.'?'.(http_build_query($keepQ + $extra) ?: 'todos=1'); // nunca sin nada: si no, volverían los filtros recordados
   $mesesN = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
   $hoy = now('Europe/Madrid');
   $rangos = ['Ayer' => [$hoy->copy()->subDay()->toDateString(), $hoy->copy()->subDay()->toDateString()],
