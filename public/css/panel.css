@@ -980,7 +980,7 @@ html.dense .doc-r .doc-fop{order:-2}
 
 /* Con la columna de filtros, la lista mide según su propio ancho (no el de la ventana) */
 .fsd-main{container-type:inline-size}
-@container (max-width:1180px){
+@container (max-width:1320px){
  html.dense .op[data-print]>summary>.doc-r,html.dense .docs-op .doc[data-print]>summary>.doc-r{width:338px}
  html.dense .doc-m:has(>.dm-l){flex-basis:226px;grid-template-columns:104px 114px}
  html.dense .doc-m>.dm-l{display:none}
@@ -990,10 +990,12 @@ html.dense .doc-r .doc-fop{order:-2}
  html.dense .t-entrada .doc-n,html.dense .t-facturarec .doc-n{flex-basis:285px}
  html.dense .doc-n .dn-su{display:none}
 }
-@container (max-width:960px){
+@container (max-width:1100px){
  html.dense .doc-m:has(>.dm-l){flex-basis:104px;grid-template-columns:104px}
  html.dense .doc-m>.dm-f,html.dense .t-factura .fs-cobro,html.dense .docs-op .op-sum{display:none}
  html.dense .t-factura[data-print]>summary>.doc-r{width:230px}
  html.dense .t-entrada .doc-n,html.dense .t-facturarec .doc-n{flex-basis:270px}
 }
-@container (min-width:961px) and (max-width:1090px){html.dense .docs-op .op-sum{flex-basis:180px}}
+@container (min-width:1101px) and (max-width:1320px){html.dense .docs-op .op-sum{flex-basis:180px}}
+.fsd-main .doc-pn{min-width:120px}
+@container (max-width:1320px){html.dense .docs-op .doc-n{flex-basis:255px}}
