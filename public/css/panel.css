@@ -975,5 +975,5 @@ html.dense .doc-r .doc-fop{order:-2}
 .fsd-grid4 a{justify-content:center;padding:5px 0;border:1px solid var(--line)}
 .fsd-ar{font-size:10px}
 .fsd-main{min-width:0}
-@media(max-width:900px){.fsd{grid-template-columns:1fr}.fsd-side{position:static;max-height:none}.fsd-box:not(:first-child){display:none}}
+@media(max-width:900px){.fsd{grid-template-columns:1fr}.fsd-side{position:static;max-height:none}}
 @media print{.fsd{display:block}}
