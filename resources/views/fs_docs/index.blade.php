@@ -160,7 +160,9 @@ document.getElementById('facbar').addEventListener('submit',e=>{const n=document
   fetch('/documentos/factura/cobros?c='+encodeURIComponent(keys.join(',')),{headers:{Accept:'application/json'}}).then(function(r){return r.json();}).then(function(j){
     if(j.error)return;
     els.forEach(function(e){var c=j[e.getAttribute('data-cobro')];if(!c)return;
-      e.textContent='Cobrada el '+c.fecha+' · '+c.medio+(c.veces>1?' ('+c.veces+' cobros)':'');});
+      var m=' · '+c.medio+(c.veces>1?' ('+c.veces+' cobros)':'');e.textContent='';
+      [['cb-l','Cobrada el '],['cb-f',c.fecha],['cb-m',' · '+c.medio+(c.veces>1?' ('+c.veces+')':'')]].forEach(function(x){var s=document.createElement('span');s.className=x[0];s.textContent=x[1];e.appendChild(s);});
+      e.title='Cobrada el '+c.fecha+m;});
   }).catch(function(){});
 })();
 </script>

@@ -908,3 +908,45 @@ html.dense .docs-op .op-bar{flex-basis:80px}
 html.dense .doc-r{min-width:300px;justify-content:flex-end}
 html.dense .doc-r .badge.cob{order:-1}
 html.dense .doc-r .doc-fop{order:-2}
+
+/* Listas de documentos: columnas de ancho fijo en la vista compacta, para que líneas, máquina, forma de pago, total, estado y cobro caigan siempre en el mismo sitio */
+.fs-cobro{display:block;text-align:right}
+.fs-cobro:empty,.doc-m>span:empty,.doc-m>.dm-r:not(:has(*)){display:none}
+@media(min-width:861px){
+ html.dense .doc-n{font-variant-numeric:tabular-nums}
+ html.dense .doc-p:has(>.doc-pn){display:flex;align-items:center;gap:6px}
+ html.dense .doc-pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ html.dense .doc-pn~*{flex:none;margin-left:0}
+ html.dense .doc-m:has(>.dm-l){flex:0 0 342px;display:grid;grid-template-columns:50px 114px 162px;gap:8px;align-items:center;margin-left:auto;text-align:left}
+ html.dense .doc-m>span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ html.dense .doc-m>.dm-l{text-align:right}
+ html.dense .doc-m .doc-chip{display:inline-block;max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+ html.dense .doc-m .doc-chip::before{display:inline-block;margin-right:6px;vertical-align:1px}
+ html.dense .doc-m .doc-fop{margin-left:0;max-width:100%;box-sizing:border-box}
+ html.dense .doc[data-print]>summary>.doc-r{width:310px;min-width:0}
+ html.dense .doc[data-print]>summary>.doc-r>.doc-t{flex:0 0 88px}
+ html.dense .doc[data-print]>summary>.doc-r>.badge{flex:0 0 134px;min-width:0;box-sizing:border-box;padding:1px 4px;white-space:nowrap}
+ html.dense .doc[data-print]>summary>.doc-r>.badge.cob{flex-basis:72px}
+ html.dense .t-factura[data-print]>summary>.doc-r{width:396px}
+ html.dense .t-factura[data-print]>summary>.doc-r>.badge{flex-basis:120px}
+ html.dense .t-factura .fs-cobro{display:block;flex:0 0 172px;font-size:12px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ html.dense .fs-cobro .cb-l{display:none}
+ html.dense .op[data-print]>summary>.doc-r,html.dense .docs-op .doc[data-print]>summary>.doc-r{width:388px}
+ html.dense .op .doc-r .doc-fop{flex:0 1 auto;max-width:150px;min-width:0;box-sizing:border-box;margin-right:auto}
+}
+@media(min-width:861px) and (max-width:1440px){
+ html.dense .op[data-print]>summary>.doc-r,html.dense .docs-op .doc[data-print]>summary>.doc-r{width:338px}
+ html.dense .doc-m:has(>.dm-l){flex-basis:226px;grid-template-columns:104px 114px}
+ html.dense .doc-m>.dm-l{display:none}
+ html.dense .t-factura[data-print]>summary>.doc-r{width:302px}
+ html.dense .t-factura .fs-cobro{flex-basis:78px}
+ html.dense .fs-cobro .cb-m{display:none}
+}
+@media(min-width:861px) and (max-width:1200px){
+ html.dense .doc-m:has(>.dm-l){flex-basis:104px;grid-template-columns:104px}
+ html.dense .doc-m>.dm-f,html.dense .t-factura .fs-cobro,html.dense .docs-op .op-sum{display:none}
+ html.dense .t-factura[data-print]>summary>.doc-r{width:230px}
+ html.dense .t-entrada .doc-n,html.dense .t-facturarec .doc-n{flex-basis:270px}
+}
+@media(min-width:1201px) and (max-width:1340px){html.dense .docs-op .op-sum{flex-basis:180px}}
+@media(max-width:860px){html.dense .doc-r{min-width:0;flex-wrap:wrap}}
