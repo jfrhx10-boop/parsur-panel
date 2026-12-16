@@ -901,3 +901,9 @@ html.dense .doc>summary:has(>.fac-sel){grid-template-columns:18px 22px minmax(0,
 html.dense .doc>summary.psel-h:has(>.fac-sel){grid-template-columns:16px 18px 22px minmax(0,1fr) auto 12px}
 .doc>summary>.fac-sel{margin:0!important}
 @media(max-width:860px){.doc>summary.psel-h:has(>.fac-sel){grid-template-columns:20px 20px 36px 1fr}.doc>summary.psel-h:has(>.fac-sel) .doc-r{grid-column:4}}
+html.dense .t-entrada .doc-n,html.dense .t-facturarec .doc-n{flex-basis:340px}
+html.dense .docs-op .doc-n{flex-basis:255px}
+html.dense .docs-op .op-sum{flex-basis:300px}
+html.dense .doc-r{min-width:300px;justify-content:flex-end}
+html.dense .doc-r .badge.ok{order:-1}
+html.dense .doc-r .doc-fop{order:-2}
