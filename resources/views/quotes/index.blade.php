@@ -25,7 +25,16 @@
 <div class="row" style="justify-content:space-between;align-items:center;margin:-2px 0 10px;gap:8px"><div class="small muted">@if($sum){{ number_format($sum['n'], 0, ',', '.') }} presupuestos · {{ eur($sum['total']) }} con IVA @else{{ number_format($quotes->total(), 0, ',', '.') }} presupuestos @endif</div>@include('partials_density')</div>
 <div class="card"><div class="scroll">
   <table class="tbl qlist">
-    <thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Máquina / ref.</th><th>Estado</th><th class="num">Total</th><th></th></tr></thead>
+    @php
+  $th = function ($key, $label, $cls = '') use ($sort, $dir) {
+      $on = $sort === $key;
+      $next = $on && $dir === 'asc' ? 'desc' : 'asc';
+      $url = request()->fullUrlWithQuery(['orden' => $key, 'dir' => $next, 'page' => null]);
+      $arrows = $on ? ($dir === 'asc' ? '▲' : '▼') : '<span style="opacity:.35">▲▼</span>';
+      return '<th'.($cls ? ' class="'.$cls.'"' : '').'><a href="'.e($url).'" title="Ordenar por '.e(mb_strtolower($label)).'" style="color:inherit;text-decoration:none;white-space:nowrap">'.e($label).' <small>'.$arrows.'</small></a></th>';
+  };
+@endphp
+    <thead><tr>{!! $th('numero', 'Número') !!}{!! $th('fecha', 'Fecha') !!}{!! $th('cliente', 'Cliente') !!}{!! $th('ref', 'Máquina / ref.') !!}{!! $th('estado', 'Estado') !!}{!! $th('total', 'Total', 'num') !!}<th></th></tr></thead>
     <tbody>
     @forelse($quotes as $q)
       <tr data-print="/presupuestos/{{ $q->id }}/pdf" data-href="/presupuestos/{{ $q->id }}" class="qrow">

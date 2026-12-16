@@ -65,10 +65,22 @@ class QuotesController extends Controller
         if ($reclamar) {
             $q->reorder()->orderByDesc('date')->orderByDesc('id'); // primero los más recientes, que son los que más se cierran
         }
-        $quotes = $q->orderByDesc('date')->orderByDesc('id')->paginate(\App\Support\PerPage::get($request))->withQueryString();
+        // Ordenar pulsando la cabecera de cada columna (▲ ascendente / ▼ descendente)
+        $sort = (string) $request->query('orden', '');
+        $dir = $request->query('dir') === 'asc' ? 'asc' : 'desc';
+        $sortCols = ['numero' => 'number', 'fecha' => 'date', 'ref' => 'ref', 'estado' => 'status', 'total' => 'total'];
+        if (isset($sortCols[$sort])) {
+            $q->reorder()->orderBy($sortCols[$sort], $dir)->orderBy('id', $dir);
+        } elseif ($sort === 'cliente') {
+            $q->reorder()->orderByRaw('COALESCE((SELECT name FROM customers WHERE customers.id = quotes.customer_id), quotes.customer_name) '.$dir)->orderByDesc('id');
+        } else {
+            $sort = '';
+            $q->orderByDesc('date')->orderByDesc('id');
+        }
+        $quotes = $q->paginate(\App\Support\PerPage::get($request))->withQueryString();
         $counts = Quote::where('kind', 'presupuesto')->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status');
 
-        return view('quotes.index', compact('quotes', 'st', 'term', 'counts', 'importing', 'drafts', 'from', 'to', 'sum', 'sinficha', 'reclamar', 'nFollow'));
+        return view('quotes.index', compact('quotes', 'st', 'term', 'counts', 'importing', 'drafts', 'from', 'to', 'sum', 'sinficha', 'reclamar', 'nFollow', 'sort', 'dir'));
     }
 
     /** Apunta que se ha reclamado el presupuesto (se pulsa al abrir el WhatsApp de recordatorio). */
