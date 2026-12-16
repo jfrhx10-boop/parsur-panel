@@ -288,8 +288,12 @@ t.hidden=false;t.querySelector('.toast-x').addEventListener('click',function(){t
 <script>
 // Evita envíos dobles (doble clic, Intro + Tab…): cada formulario se envía una sola vez.
 document.addEventListener('submit',function(e){var f=e.target;if(e.defaultPrevented||!f||(f.method||'').toLowerCase()!=='post')return;
-  if(f.dataset.busy){e.preventDefault();return;}f.dataset.busy='1';setTimeout(function(){delete f.dataset.busy;},20000);});
-window.addEventListener('pageshow',function(){document.querySelectorAll('form[data-busy]').forEach(function(f){delete f.dataset.busy;});});
+  if(f.dataset.busy){e.preventDefault();return;}f.dataset.busy='1';
+  // Altas en FactuSOL (albaranes, facturas, entradas, pedidos): pueden tardar; el botón se queda bloqueado y avisa hasta que cambia la página
+  var slow=/albaran|factura|entrada|pedido/i.test(f.getAttribute('action')||'');
+  if(slow){var b=e.submitter||f.querySelector('button[type=submit],button:not([type])');if(b){setTimeout(function(){b.dataset.txt=b.innerHTML;b.innerHTML='⏳ Creando en FactuSOL…';b.disabled=true;b.style.opacity='.7';},0);}}
+  setTimeout(function(){delete f.dataset.busy;},slow?180000:20000);});
+window.addEventListener('pageshow',function(){document.querySelectorAll('form[data-busy]').forEach(function(f){delete f.dataset.busy;f.querySelectorAll('button[data-txt]').forEach(function(b){b.innerHTML=b.dataset.txt;b.disabled=false;b.style.opacity='';delete b.dataset.txt;});});});
 </script>
 <style>
   .psel{width:18px;height:18px;margin:0 8px 0 0;vertical-align:middle;cursor:pointer;accent-color:#FAB001;flex:0 0 auto}

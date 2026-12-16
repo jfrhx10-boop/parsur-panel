@@ -25,10 +25,30 @@ class AlbaranCreator
 
     public function create(FsDoc $doc): array
     {
-        $fsLock = FsLock::hold('F_ALB');
-        $api = new FactusolClient;
+        // Aunque el navegador corte la conexión (doble clic, recarga), el alta termina entera: nunca a medias.
+        ignore_user_abort(true);
+        @set_time_limit(240);
         $year = (int) $doc->year;
         $code = (int) $doc->code;
+        // Un solo alta a la vez por pedido: un segundo clic mientras el primero sigue en marcha no crea otro albarán.
+        $busy = \Illuminate\Support\Facades\Cache::lock("alb-pedido:$year:$code", 300);
+        if (! $busy->get()) {
+            throw new RuntimeException("Este pedido ya se está pasando a albarán. Espera unos segundos y recarga la página.");
+        }
+        try {
+            return $this->createLocked($doc, $year, $code);
+        } finally {
+            try {
+                $busy->release();
+            } catch (\Throwable $e) {
+            }
+        }
+    }
+
+    private function createLocked(FsDoc $doc, int $year, int $code): array
+    {
+        $fsLock = FsLock::hold('F_ALB', 60);
+        $api = new FactusolClient;
 
         $ph = $api->table($year, 'F_PCL', "CODPCL = $code")[0] ?? null;
         $pl = $api->table($year, 'F_LPC', "CODLPC = $code");
@@ -44,6 +64,32 @@ class AlbaranCreator
                     throw new RuntimeException('El pedido lleva descuentos o recargos globales; haz este albarán en FactuSOL para no descuadrar importes.');
                 }
             }
+        }
+
+        // Si en FactuSOL ya no queda nada pendiente, el pedido está servido aunque su estado diga otra cosa: se corrige.
+        $pendAll = array_sum(array_map(fn ($l) => max(0.0, (float) $l['PENLPC']), $pl));
+        if ($pendAll < 0.0001) {
+            if ((int) $ph['ESTPCL'] !== 2) {
+                $api->update($year, 'F_PCL', ['TIPPCL' => (string) $ph['TIPPCL'], 'CODPCL' => $code, 'ESTPCL' => 2]);
+                $doc->update(['status' => 2]);
+            }
+            throw new RuntimeException('Este pedido ya está todo servido en FactuSOL; no se crea otro albarán.');
+        }
+
+        // Albarán de este pedido que se quedó a medias en un intento anterior (cabecera sin líneas y sin registro en el panel): se quita.
+        // Si tiene líneas, no se crea otro: sería un duplicado.
+        $prev = $api->query($year, "SELECT CODALB FROM F_ALB WHERE PEDALB = '".$ph['TIPPCL'].'-'.str_pad((string) $code, 6, '0', STR_PAD_LEFT)."' AND ESTALB = 0 AND FECALB >= '".now('Europe/Madrid')->subDay()->format('Y-m-d')."' AND OB1ALB LIKE '%reado desde el panel%'");
+        foreach ($prev as $pr) {
+            $pc = (int) $pr['CODALB'];
+            if (PanelAlbaran::where('year', $year)->where('albaran_code', $pc)->whereNull('removed_at')->exists()) {
+                continue;
+            }
+            $hasLines = count($api->table($year, 'F_LAL', "CODLAL = $pc")) > 0;
+            if ($hasLines) {
+                throw new RuntimeException("Ya hay un albarán ($pc) de este pedido en FactuSOL que no terminó de registrarse. Revísalo antes de crear otro para no duplicarlo.");
+            }
+            $api->delete($year, 'F_ALB', "CODALB = $pc");
+            Activity::log('albaran_quitado', "alb $pc (cabecera sin líneas de un intento anterior del pedido $code)");
         }
 
         // Lo recibido en el panel, limitado a lo que sigue pendiente en FactuSOL
@@ -193,7 +239,8 @@ class AlbaranCreator
         ]);
         Activity::log('albaran_desde_pedido', "alb $new ← pedido $code");
 
-        $this->pull();
+        unset($fsLock); // libera FactuSOL para el siguiente documento antes de refrescar la lista
+        app()->terminating(fn () => $this->pull()); // la lista se refresca después de responder: el botón no espera a eso
 
         return ['code' => $new, 'lines' => count($lines), 'total' => $total, 'estado' => $estado, 'tpl' => $tc];
     }
