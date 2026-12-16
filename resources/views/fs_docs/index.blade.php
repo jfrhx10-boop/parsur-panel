@@ -35,6 +35,8 @@
   <div style="flex:0 1 150px"><label for="desde">Desde</label><input id="desde" type="date" name="desde" value="{{ $from }}"></div>
   <div style="flex:0 1 150px"><label for="hasta">Hasta</label><input id="hasta" type="date" name="hasta" value="{{ $to }}"></div>
   <div style="flex:0 1 120px"><label for="anio">Ejercicio</label><select id="anio" name="anio"><option value="">Todos</option>@foreach($years as $y)<option value="{{ $y }}" {{ $year === (int) $y ? 'selected' : '' }}>{{ $y }}</option>@endforeach</select></div>
+  @php $stList = \App\Models\FsDoc::statuses($type); @endphp
+  @if(! $stList)
   <div style="flex:0 1 180px"><label for="estado">Estado</label>
     <select id="estado" name="estado">
       <option value="">Todos</option>
@@ -47,7 +49,8 @@
       @endif
     </select>
   </div>
-  @php $stList = \App\Models\FsDoc::statuses($type); @endphp
+  @elseif($st !== '')<input type="hidden" name="estado" value="{{ $st }}">
+  @endif
   @if($stList)
   <div style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center" class="small">
     <span class="muted">Estados:</span>
@@ -59,7 +62,6 @@
   @endif
   @if($sort !== 'fecha' || $dir !== 'desc')<input type="hidden" name="orden" value="{{ $sort }}"><input type="hidden" name="dir" value="{{ $dir }}">@endif
   <button class="btn" type="submit">Filtrar</button>
-  @include('partials_dates', ['base' => '/documentos/'.$type])
 </form>
 @php
   // Atajos de FactuSOL: Recientes, meses (Ene…Dic) y trimestres (1T…4T) del ejercicio elegido (o del actual)
@@ -67,17 +69,26 @@
   $qurl = fn (array $extra) => '/documentos/'.$type.'?'.http_build_query($keepQ + $extra);
   $mesesN = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 @endphp
-<div class="card no-print" style="margin:-6px 0 12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center">
-  <div class="row" style="gap:4px;align-items:center;flex-wrap:wrap"><span class="small muted" style="margin-right:4px">Recientes:</span>
-    @foreach(['' => 'Todos', 'hoy' => 'De hoy', 'semana' => 'Última semana', 'mes' => 'Último mes'] as $rk => $rl)
-      <a class="btn sm {{ ($rec === $rk && ! $mes && ! $tri && ($rk !== '' || (! $from && ! $to))) ? '' : 'ghost' }}" href="{{ $qurl($rk !== '' ? ['recientes' => $rk] : []) }}">{{ $rl }}</a>
-    @endforeach
-  </div>
-  <div class="row" style="gap:3px;align-items:center;flex-wrap:wrap"><span class="small muted" style="margin-right:4px">{{ $baseYear }}:</span>
-    @foreach($mesesN as $i => $mn)<a class="btn sm {{ $mes === $i + 1 ? '' : 'ghost' }}" style="padding:4px 7px" href="{{ $qurl(['mes' => $i + 1] + ($year ? [] : [])) }}">{{ $mn }}</a>@endforeach
-    <span style="width:8px"></span>
-    @for($t = 1; $t <= 4; $t++)<a class="btn sm {{ $tri === $t ? '' : 'ghost' }}" style="padding:4px 7px" href="{{ $qurl(['tri' => $t]) }}">{{ $t }}T</a>@endfor
-  </div>
+@php
+  $hoy = now('Europe/Madrid');
+  $rangos = ['Ayer' => [$hoy->copy()->subDay()->toDateString(), $hoy->copy()->subDay()->toDateString()],
+    'Mes pasado' => [$hoy->copy()->subMonthNoOverflow()->startOfMonth()->toDateString(), $hoy->copy()->subMonthNoOverflow()->endOfMonth()->toDateString()],
+    'Este año' => [$hoy->copy()->startOfYear()->toDateString(), $hoy->toDateString()]];
+  $anyQuick = $rec !== '' || $mes || $tri || $from || $to;
+@endphp
+<div class="card no-print qk">
+  <span class="qk-l">Recientes</span>
+  <a class="btn sm {{ ! $anyQuick ? '' : 'ghost' }}" href="{{ $qurl([]) }}">Todos</a>
+  @foreach(['hoy' => 'Hoy', 'semana' => 'Última semana', 'mes' => 'Último mes'] as $rk => $rl)
+    <a class="btn sm {{ $rec === $rk ? '' : 'ghost' }}" href="{{ $qurl(['recientes' => $rk]) }}">{{ $rl }}</a>
+    @if($rk === 'hoy')@php $r = $rangos['Ayer']; @endphp<a class="btn sm {{ ! $rec && $from === $r[0] && $to === $r[1] ? '' : 'ghost' }}" href="{{ $qurl(['desde' => $r[0], 'hasta' => $r[1]]) }}">Ayer</a>@endif
+  @endforeach
+  @foreach(['Mes pasado', 'Este año'] as $rl)@php $r = $rangos[$rl]; @endphp<a class="btn sm {{ ! $rec && $from === $r[0] && $to === $r[1] ? '' : 'ghost' }}" href="{{ $qurl(['desde' => $r[0], 'hasta' => $r[1]]) }}">{{ $rl }}</a>@endforeach
+  <span class="qk-sep"></span>
+  <span class="qk-l">{{ $baseYear }}</span>
+  @foreach($mesesN as $i => $mn)<a class="btn sm qk-m {{ $mes === $i + 1 ? '' : 'ghost' }}" href="{{ $qurl(['mes' => $i + 1]) }}">{{ $mn }}</a>@endforeach
+  <span class="qk-sep"></span>
+  @for($t = 1; $t <= 4; $t++)<a class="btn sm qk-m {{ $tri === $t ? '' : 'ghost' }}" href="{{ $qurl(['tri' => $t]) }}">{{ $t }}T</a>@endfor
 </div>
 
 @php
