@@ -951,8 +951,8 @@ html.dense .doc-r .doc-fop{order:-2}
 @media(min-width:1201px) and (max-width:1340px){html.dense .docs-op .op-sum{flex-basis:180px}}
 @media(max-width:860px){html.dense .doc-r{min-width:0;flex-wrap:wrap}}
 /* Listas de documentos: filtros en una columna lateral, como en FactuSOL */
-.fsd{display:grid;grid-template-columns:236px minmax(0,1fr);gap:16px;align-items:start}
-.fsd-side{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;display:flex;flex-direction:column;gap:10px;padding-bottom:4px}
+.fsd{display:grid;grid-template-columns:214px minmax(0,1fr);gap:14px;align-items:start}
+.fsd-side{overflow-x:hidden;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;display:flex;flex-direction:column;gap:10px;padding-bottom:4px}
 .fsd-box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .fsd-box>summary{list-style:none;cursor:pointer;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:#6b6656;display:flex;justify-content:space-between;align-items:center}
 .fsd-box>summary::-webkit-details-marker{display:none}
@@ -962,8 +962,8 @@ html.dense .doc-r .doc-fop{order:-2}
 .fsd-clear{font-size:11px;font-weight:700;text-transform:none;letter-spacing:0;color:#a32020;margin-left:auto;margin-right:8px}
 .fsd-box label{font-size:12px;margin:8px 0 3px;display:block}
 .fsd-box input[type=search],.fsd-box input[type=date],.fsd-box select{padding:7px 9px;font-size:13px;border-radius:8px}
-.fsd-2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.fsd-2 input[type=date]{padding:6px 5px;font-size:12px}
+.fsd-2{display:grid;grid-template-columns:1fr;gap:0}
+.fsd-2 input[type=date]{padding:6px 8px;font-size:13px}
 .fsd-h{font-size:11.5px;font-weight:800;color:#8a8676;margin:10px 0 4px}
 .fsd-ck{display:flex!important;align-items:center;gap:7px;margin:3px 0!important;font-size:13px!important;font-weight:600;cursor:pointer}
 .fsd-ck input{width:15px;height:15px;accent-color:#FAB001}
@@ -977,3 +977,23 @@ html.dense .doc-r .doc-fop{order:-2}
 .fsd-main{min-width:0}
 @media(max-width:900px){.fsd{grid-template-columns:1fr}.fsd-side{position:static;max-height:none}}
 @media print{.fsd{display:block}}
+
+/* Con la columna de filtros, la lista mide según su propio ancho (no el de la ventana) */
+.fsd-main{container-type:inline-size}
+@container (max-width:1180px){
+ html.dense .op[data-print]>summary>.doc-r,html.dense .docs-op .doc[data-print]>summary>.doc-r{width:338px}
+ html.dense .doc-m:has(>.dm-l){flex-basis:226px;grid-template-columns:104px 114px}
+ html.dense .doc-m>.dm-l{display:none}
+ html.dense .t-factura[data-print]>summary>.doc-r{width:302px}
+ html.dense .t-factura .fs-cobro{flex-basis:78px}
+ html.dense .fs-cobro .cb-m{display:none}
+ html.dense .t-entrada .doc-n,html.dense .t-facturarec .doc-n{flex-basis:285px}
+ html.dense .doc-n .dn-su{display:none}
+}
+@container (max-width:960px){
+ html.dense .doc-m:has(>.dm-l){flex-basis:104px;grid-template-columns:104px}
+ html.dense .doc-m>.dm-f,html.dense .t-factura .fs-cobro,html.dense .docs-op .op-sum{display:none}
+ html.dense .t-factura[data-print]>summary>.doc-r{width:230px}
+ html.dense .t-entrada .doc-n,html.dense .t-facturarec .doc-n{flex-basis:270px}
+}
+@container (min-width:961px) and (max-width:1090px){html.dense .docs-op .op-sum{flex-basis:180px}}
