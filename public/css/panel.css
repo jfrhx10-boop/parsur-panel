@@ -999,3 +999,4 @@ html.dense .doc-r .doc-fop{order:-2}
 @container (min-width:1101px) and (max-width:1320px){html.dense .docs-op .op-sum{flex-basis:180px}}
 .fsd-main .doc-pn{min-width:120px}
 @container (max-width:1320px){html.dense .docs-op .doc-n{flex-basis:255px}}
+.fsd-n{margin-left:auto;font-size:11.5px;font-weight:700;color:#8a8676;background:#f6f4ec;border-radius:10px;padding:0 7px}

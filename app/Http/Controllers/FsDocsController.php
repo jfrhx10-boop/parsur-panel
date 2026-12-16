@@ -80,9 +80,6 @@ class FsDocsController extends Controller
         }
         // Estados marcados (casillas, como en FactuSOL)
         $ests = array_values(array_filter(array_map('intval', (array) $request->query('est', [])), fn ($v) => array_key_exists($v, FsDoc::statuses($type))));
-        if ($ests) {
-            $query->whereIn('status', $ests);
-        }
         if ($from) {
             $query->whereDate('date', '>=', $from);
         }
@@ -120,6 +117,11 @@ class FsDocsController extends Controller
                     ->orWhereIn('id', $docIds));
             }
         }
+        // Cuántos hay de cada estado con el resto de filtros (se ve al lado de cada casilla, como en FactuSOL)
+        $stCounts = (clone $query)->toBase()->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status')->map(fn ($n) => (int) $n)->all();
+        if ($ests) {
+            $query->whereIn('status', $ests);
+        }
         // Orden elegido en la barra «Ordenar por» (fecha, nº, cliente/proveedor, su nº de factura o albarán, importe)
         $sort = (string) $request->query('orden', 'fecha');
         $dir = $request->query('dir') === 'asc' ? 'asc' : 'desc';
@@ -143,7 +145,11 @@ class FsDocsController extends Controller
         if ($sort !== 'fecha') {
             $query->orderByDesc('date');
         }
-        $docs = $query->orderBy('code', $sort === 'fecha' ? $dir : 'desc')->with('lines')->paginate(\App\Support\PerPage::get($request))->withQueryString();
+        $query->orderBy('code', $sort === 'fecha' ? $dir : 'desc');
+        if ($request->query('exportar') === 'excel') {
+            return $this->exportList($type, $query);
+        }
+        $docs = $query->with('lines')->paginate(\App\Support\PerPage::get($request))->withQueryString();
 
         $codes = $docs->pluck(in_array($type, ['entrada', 'facturarec', 'pedidoprov'], true) ? 'codpro' : 'codcli')->filter()->unique();
         $parties = in_array($type, ['entrada', 'facturarec', 'pedidoprov'], true)
@@ -159,7 +165,28 @@ class FsDocsController extends Controller
         $years = FsDoc::where('type', $type)->groupBy('year')->orderByDesc('year')->pluck('year');
         $mark = self::mark($type);
 
-        return view('fs_docs.index', compact('type', 'q', 'year', 'st', 'docs', 'parties', 'years', 'sumBase', 'count', 'progress', 'mark', 'from', 'to', 'sort', 'dir', 'ests', 'rec', 'mes', 'tri', 'baseYear'));
+        return view('fs_docs.index', compact('type', 'q', 'year', 'st', 'docs', 'parties', 'years', 'sumBase', 'count', 'progress', 'mark', 'from', 'to', 'sort', 'dir', 'ests', 'rec', 'mes', 'tri', 'baseYear', 'stCounts'));
+    }
+
+    /** La lista tal como está filtrada y ordenada, en un CSV que Excel abre directamente (punto y coma, UTF-8 con BOM). */
+    private function exportList(string $type, $query)
+    {
+        $ent = in_array($type, ['entrada', 'facturarec', 'pedidoprov'], true);
+        $label = self::TYPES[$type] ?? $type;
+        $name = \Illuminate\Support\Str::slug($label).'-'.now('Europe/Madrid')->format('Y-m-d').'.csv';
+        $num = fn ($v) => number_format((float) $v, 2, ',', '');
+
+        return response()->streamDownload(function () use ($query, $ent, $num, $type) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Nº', 'Fecha', $ent ? 'Cód. proveedor' : 'Cód. cliente', $ent ? 'Proveedor' : 'Cliente', $ent ? 'Su nº' : 'Su albarán', 'Referencia / máquina', 'Forma de pago', 'Base (sin IVA)', 'Total', 'Estado'], ';');
+            $query->chunk(500, function ($rows) use ($out, $ent, $num) {
+                foreach ($rows as $d) {
+                    fputcsv($out, [$d->number(), $d->date?->format('d/m/Y'), $ent ? $d->codpro : $d->codcli, $d->customer_name, $d->ext_ref, $d->ref, $d->fopName(), $num($d->base), $num($d->total), $d->statusLabel()], ';');
+                }
+            });
+            fclose($out);
+        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     /** Huella del estado de un tipo de documento (para saber si FactuSOL ha traído cambios desde que se pintó la lista). */

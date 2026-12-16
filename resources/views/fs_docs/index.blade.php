@@ -1,10 +1,18 @@
 @extends('layout')
 @section('title', \App\Http\Controllers\FsDocsController::TYPES[$type])
 @section('content')
+<script>
+// Cada lista recuerda sus últimos filtros: al volver sin filtros, se abren los que tenías («✕ quitar» los olvida)
+(function(){try{var k='fsd:{{ $type }}',u=new URL(location.href),p=u.searchParams;
+  if(p.get('limpiar')){localStorage.removeItem(k);p.delete('limpiar');history.replaceState(null,'',u.pathname+(p.toString()?'?'+p:''));return;}
+  p.delete('page');p.delete('exportar');var qs=p.toString();
+  if(qs){localStorage.setItem(k,qs);}else{var sv=localStorage.getItem(k);if(sv){location.replace(u.pathname+'?'+sv);}}
+}catch(e){}})();
+</script>
 @php $label = \App\Http\Controllers\FsDocsController::TYPES[$type]; $isEntrada = in_array($type, ['entrada', 'facturarec', 'pedidoprov'], true); @endphp
 <div class="head">
   <div><h1>Pedidos y documentos</h1><div class="muted small">{{ $label }}: {{ number_format($count, 0, ',', '.') }} documentos · {{ eur($sumBase) }} sin IVA @if($year)en {{ $year }}@endif @if($from || $to)· {{ $from ? 'desde el '.\Illuminate\Support\Carbon::parse($from)->format('d/m/Y') : '' }} {{ $to ? 'hasta el '.\Illuminate\Support\Carbon::parse($to)->format('d/m/Y') : '' }}@endif</div></div>
-  <div class="row" style="gap:6px;align-items:center">@include('partials_density')<button class="btn ghost sm no-print" type="button" onclick="window.print()">🖨 Imprimir lista</button></div>
+  <div class="row" style="gap:6px;align-items:center">@include('partials_density')<a class="btn ghost sm no-print" href="/documentos/{{ $type }}?{{ http_build_query(collect(request()->query())->except(['page'])->put('exportar', 'excel')->all()) }}" title="Descarga la lista con los filtros y el orden de ahora; se abre en Excel">⬇ Excel</a><button class="btn ghost sm no-print" type="button" onclick="window.print()">🖨 Imprimir lista</button></div>
 </div>
 @if($type === 'pedido')
   @include('fs_docs._ordertabs')
@@ -30,7 +38,7 @@
 <div class="fsd">
 <aside class="fsd-side no-print">
  <details class="fsd-box" open>
-  <summary>Filtros @if($anyFilter)<a class="fsd-clear" href="/documentos/{{ $type }}">✕ quitar</a>@endif</summary>
+  <summary>Filtros @if($anyFilter)<a class="fsd-clear" href="/documentos/{{ $type }}?limpiar=1">✕ quitar</a>@endif</summary>
   <form method="get" action="/documentos/{{ $type }}">
     <label for="q">Buscar</label>
     <input id="q" type="search" name="q" value="{{ $q }}" placeholder="Nº, {{ $isEntrada ? 'proveedor, su albarán' : 'cliente, máquina' }}, referencia…">
@@ -43,7 +51,7 @@
     @if($stList)
       <div class="fsd-h">Estado</div>
       @foreach($stList as $sv => $sl)
-        <label class="fsd-ck"><input type="checkbox" name="est[]" value="{{ $sv }}" @checked(in_array($sv, $ests, true)) onchange="this.form.submit()"> {{ $sl }}</label>
+        <label class="fsd-ck"><input type="checkbox" name="est[]" value="{{ $sv }}" @checked(in_array($sv, $ests, true)) onchange="this.form.submit()"> {{ $sl }} <span class="fsd-n">{{ number_format($stCounts[$sv] ?? 0, 0, ',', '.') }}</span></label>
       @endforeach
       @if($st !== '')<input type="hidden" name="estado" value="{{ $st }}">@endif
     @else
