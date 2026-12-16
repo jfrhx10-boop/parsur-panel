@@ -40,8 +40,7 @@
  <details class="fsd-box" open>
   <summary>Filtros @if($anyFilter)<a class="fsd-clear" href="/documentos/{{ $type }}?limpiar=1">✕ quitar</a>@endif</summary>
   <form method="get" action="/documentos/{{ $type }}">
-    <label for="q">Buscar</label>
-    <input id="q" type="search" name="q" value="{{ $q }}" placeholder="Nº, {{ $isEntrada ? 'proveedor, su albarán' : 'cliente, máquina' }}, referencia…">
+    @if($q !== '')<input type="hidden" name="q" value="{{ $q }}">@endif
     <div class="fsd-2">
       <div><label for="desde">Desde</label><input id="desde" type="date" name="desde" value="{{ $from }}"></div>
       <div><label for="hasta">Hasta</label><input id="hasta" type="date" name="hasta" value="{{ $to }}"></div>
@@ -105,6 +104,14 @@
  </details>
 </aside>
 <div class="fsd-main">
+<form class="fsd-search no-print" method="get" action="/documentos/{{ $type }}">
+  @foreach(collect(request()->query())->except(['q', 'page', 'limpiar', 'exportar'])->all() as $hk => $hv)
+    @foreach((array) $hv as $hvv)<input type="hidden" name="{{ is_array($hv) ? $hk.'[]' : $hk }}" value="{{ $hvv }}">@endforeach
+  @endforeach
+  <input id="q" type="search" name="q" value="{{ $q }}" placeholder="🔍 Buscar: nº (2026/1764), {{ $isEntrada ? 'proveedor, su albarán' : 'cliente, máquina' }}, referencia o artículo" autocomplete="off">
+  <button class="btn" type="submit">Buscar</button>
+  @if($q !== '')<a class="btn ghost" href="/documentos/{{ $type }}?{{ http_build_query(collect(request()->query())->except(['q', 'page'])->all()) ?: 'todos=1' }}">✕</a>@endif
+</form>
 @if($type === 'albaran' && auth()->user()->canSeeSales())
   @php $mine = \App\Models\PanelAlbaran::whereNull('removed_at')->orderByDesc('id')->limit(8)->get(); @endphp
   @if($mine->isNotEmpty())
