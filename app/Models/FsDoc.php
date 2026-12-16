@@ -26,11 +26,11 @@ class FsDoc extends Model
         return ['pedido' => 'Pedido', 'albaran' => 'Albarán', 'factura' => 'Factura', 'entrada' => 'Entrada', 'facturarec' => 'Factura recibida', 'presupuesto' => 'Presupuesto', 'pedidoprov' => 'Pedido a proveedor'][$this->type] ?? $this->type;
     }
 
-    /** Texto del estado según el tipo (los códigos son los de FactuSOL). */
-    public function statusLabel(): string
+    /** Estados de cada tipo de documento con su texto (los códigos son los de FactuSOL). */
+    public static function statuses(string $type): array
     {
         $map = [
-            'pedido' => [0 => 'Pendiente', 1 => 'Parcial', 2 => 'Servido', 4 => 'Anulado'],
+            'pedido' => [0 => 'Pendiente', 1 => 'Parcial', 2 => 'Servido', 3 => 'En almacén', 4 => 'Anulado'],
             'albaran' => [0 => 'Sin facturar', 1 => 'Facturado'],
             'factura' => [0 => 'Pendiente de cobro', 1 => 'Cobro parcial', 2 => 'Cobrada'],
             'entrada' => [0 => 'Pendiente de facturar', 1 => 'Facturada'],
@@ -39,7 +39,25 @@ class FsDoc extends Model
             'pedidoprov' => [0 => 'Pendiente de recibir', 1 => 'Recibido en parte', 2 => 'Recibido'],
         ];
 
-        return $map[$this->type][$this->status] ?? 'Estado '.$this->status;
+        return $map[$type] ?? [];
+    }
+
+    /** Texto del estado según el tipo (los códigos son los de FactuSOL). */
+    public function statusLabel(): string
+    {
+        return self::statuses($this->type)[$this->status] ?? 'Estado '.$this->status;
+    }
+
+    /** Nombre de la forma de pago del documento (tabla de formas de pago de FactuSOL). */
+    public function fopName(): ?string
+    {
+        if (! $this->fop) {
+            return null;
+        }
+        static $map = null;
+        $map ??= \Illuminate\Support\Facades\DB::table('payment_terms')->pluck('name', 'code')->all();
+
+        return $map[$this->fop] ?? null;
     }
 
     public function statusClass(): string

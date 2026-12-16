@@ -52,6 +52,37 @@ class FsDocsController extends Controller
             $query->where('year', $year);
         }
         [$from, $to] = self::dates($request);
+        // Atajos como en FactuSOL: «Recientes» (hoy, última semana, último mes) y botones de mes y trimestre del ejercicio
+        $h = now('Europe/Madrid');
+        $rec = (string) $request->query('recientes', '');
+        if ($rec === 'hoy') {
+            [$from, $to] = [$h->toDateString(), $h->toDateString()];
+        } elseif ($rec === 'semana') {
+            [$from, $to] = [$h->copy()->subDays(6)->toDateString(), $h->toDateString()];
+        } elseif ($rec === 'mes') {
+            [$from, $to] = [$h->copy()->subMonthNoOverflow()->addDay()->toDateString(), $h->toDateString()];
+        } else {
+            $rec = '';
+        }
+        $mes = (int) $request->query('mes', 0);
+        $tri = (int) $request->query('tri', 0);
+        $baseYear = $year ?: (int) $h->year;
+        if ($mes >= 1 && $mes <= 12) {
+            $m0 = \Illuminate\Support\Carbon::create($baseYear, $mes, 1);
+            [$from, $to] = [$m0->toDateString(), $m0->copy()->endOfMonth()->toDateString()];
+            $tri = 0;
+        } elseif ($tri >= 1 && $tri <= 4) {
+            $m0 = \Illuminate\Support\Carbon::create($baseYear, ($tri - 1) * 3 + 1, 1);
+            [$from, $to] = [$m0->toDateString(), $m0->copy()->addMonths(2)->endOfMonth()->toDateString()];
+            $mes = 0;
+        } else {
+            $mes = $tri = 0;
+        }
+        // Estados marcados (casillas, como en FactuSOL)
+        $ests = array_values(array_filter(array_map('intval', (array) $request->query('est', [])), fn ($v) => array_key_exists($v, FsDoc::statuses($type))));
+        if ($ests) {
+            $query->whereIn('status', $ests);
+        }
         if ($from) {
             $query->whereDate('date', '>=', $from);
         }
@@ -92,16 +123,23 @@ class FsDocsController extends Controller
         // Orden elegido en la barra «Ordenar por» (fecha, nº, cliente/proveedor, su nº de factura o albarán, importe)
         $sort = (string) $request->query('orden', 'fecha');
         $dir = $request->query('dir') === 'asc' ? 'asc' : 'desc';
-        $cols = ['fecha' => 'date', 'numero' => 'code', 'nombre' => 'customer_name', 'sunumero' => 'ext_ref', 'importe' => 'total'];
+        $entradaType = in_array($type, ['entrada', 'facturarec', 'pedidoprov'], true);
+        $cols = ['fecha' => 'date', 'numero' => 'code', 'nombre' => 'customer_name', 'sunumero' => 'ext_ref', 'importe' => 'total',
+            'cliente' => $entradaType ? 'codpro' : 'codcli', 'ref' => 'ref', 'estado' => 'status', 'fop' => 'fop'];
         if (! isset($cols[$sort])) {
             $sort = 'fecha';
         }
         $sumBase = (clone $query)->sum('base');
         $count = (clone $query)->count();
-        if (in_array($sort, ['sunumero', 'nombre'], true)) {
+        if (in_array($sort, ['sunumero', 'nombre', 'ref', 'fop'], true)) {
             $query->orderByRaw("({$cols[$sort]} IS NULL OR {$cols[$sort]} = '')"); // los que no lo tienen, al final
         }
-        $query->orderBy($cols[$sort], $dir);
+        if ($sort === 'fop') {
+            // por el nombre de la forma de pago, como se ve en la lista
+            $query->orderByRaw('(SELECT name FROM payment_terms WHERE payment_terms.code = fs_docs.fop) '.$dir);
+        } else {
+            $query->orderBy($cols[$sort], $dir);
+        }
         if ($sort !== 'fecha') {
             $query->orderByDesc('date');
         }
@@ -121,7 +159,7 @@ class FsDocsController extends Controller
         $years = FsDoc::where('type', $type)->groupBy('year')->orderByDesc('year')->pluck('year');
         $mark = self::mark($type);
 
-        return view('fs_docs.index', compact('type', 'q', 'year', 'st', 'docs', 'parties', 'years', 'sumBase', 'count', 'progress', 'mark', 'from', 'to', 'sort', 'dir'));
+        return view('fs_docs.index', compact('type', 'q', 'year', 'st', 'docs', 'parties', 'years', 'sumBase', 'count', 'progress', 'mark', 'from', 'to', 'sort', 'dir', 'ests', 'rec', 'mes', 'tri', 'baseYear'));
     }
 
     /** Huella del estado de un tipo de documento (para saber si FactuSOL ha traído cambios desde que se pintó la lista). */

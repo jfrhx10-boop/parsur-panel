@@ -96,13 +96,13 @@ class FactusolDocs
             $entrada = in_array($type, ['entrada', 'facturarec', 'pedidoprov'], true);
             $ext = $type === 'facturarec' ? 'FAC' : ($type === 'entrada' ? 'ALB' : null);
             $cols = $entrada
-                ? "COD$hp,REF$hp,FEC$hp,PRO$hp,PNO$hp,EST$hp,BAS1$hp,TOT$hp,OB1$hp".($ext ? ",{$ext}$hp" : '')
-                : "COD$hp,REF$hp,FEC$hp,CLI$hp,CNO$hp,EST$hp,BAS1$hp,TOT$hp,OB1$hp";
+                ? "COD$hp,REF$hp,FEC$hp,PRO$hp,PNO$hp,EST$hp,BAS1$hp,TOT$hp,OB1$hp,FOP$hp".($ext ? ",{$ext}$hp" : '')
+                : "COD$hp,REF$hp,FEC$hp,CLI$hp,CNO$hp,EST$hp,BAS1$hp,TOT$hp,OB1$hp,FOP$hp";
             if ($type === 'albaran') {
                 $cols .= ',COBALB';
             }
             $rows = $api->query($year, "SELECT $cols FROM $hdr");
-            $existing = FsDoc::where('type', $type)->where('year', $year)->get(['id', 'code', 'status', 'total', 'base', 'ref', 'date', 'lines_count', 'paid'])->keyBy('code');
+            $existing = FsDoc::where('type', $type)->where('year', $year)->get(['id', 'code', 'status', 'total', 'base', 'ref', 'date', 'lines_count', 'paid', 'fop'])->keyBy('code');
             $changed = [];
             $new = 0;
             $upd = 0;
@@ -120,6 +120,7 @@ class FactusolDocs
                     'customer_name' => self::clean($r[$entrada ? "PNO$hp" : "CNO$hp"] ?? null),
                     'status' => (int) ($r["EST$hp"] ?? 0), 'base' => (float) ($r["BAS1$hp"] ?? 0), 'total' => (float) ($r["TOT$hp"] ?? 0),
                     'notes' => self::clean($r["OB1$hp"] ?? null), 'ext_ref' => $entrada && $ext ? self::clean($r["{$ext}$hp"] ?? null) : null,
+                    'fop' => self::clean($r["FOP$hp"] ?? null),
                 ];
                 if ($type === 'albaran') {
                     $attrs['paid'] = (int) ($r['COBALB'] ?? 0);
@@ -130,7 +131,7 @@ class FactusolDocs
                     $changed[] = $code;
                     $new++;
                 } elseif ((int) $e->status !== $attrs['status'] || abs((float) $e->total - $attrs['total']) > 0.004 || abs((float) $e->base - $attrs['base']) > 0.004
-                    || (string) $e->ref !== (string) $attrs['ref'] || optional($e->date)->toDateString() !== $date || (int) $e->lines_count === 0
+                    || (string) $e->ref !== (string) $attrs['ref'] || (string) $e->fop !== (string) $attrs['fop'] || optional($e->date)->toDateString() !== $date || (int) $e->lines_count === 0
                     || (array_key_exists('paid', $attrs) && ($e->paid === null || (int) $e->paid !== $attrs['paid']))) {
                     FsDoc::where('id', $e->id)->update($attrs + ['synced_at' => now()]);
                     $changed[] = $code;
@@ -224,8 +225,8 @@ class FactusolDocs
         $entrada = in_array($type, ['entrada', 'facturarec', 'pedidoprov'], true);
         $ext = $type === 'facturarec' ? 'FAC' : ($type === 'entrada' ? 'ALB' : null);
         $cols = $entrada
-            ? "TIP$p,COD$p,REF$p,FEC$p,PRO$p,PNO$p,EST$p,BAS1$p,TOT$p,OB1$p".($ext ? ",{$ext}$p" : '')
-            : "TIP$p,COD$p,REF$p,FEC$p,CLI$p,CNO$p,EST$p,BAS1$p,TOT$p,OB1$p".($type === 'albaran' ? ",PED$p" : '');
+            ? "TIP$p,COD$p,REF$p,FEC$p,PRO$p,PNO$p,EST$p,BAS1$p,TOT$p,OB1$p,FOP$p".($ext ? ",{$ext}$p" : '')
+            : "TIP$p,COD$p,REF$p,FEC$p,CLI$p,CNO$p,EST$p,BAS1$p,TOT$p,OB1$p,FOP$p".($type === 'albaran' ? ",PED$p" : '');
         $rows = $api->query($year, "SELECT $cols FROM $table");
         $n = 0;
         foreach (array_chunk($rows, 200) as $chunk) {
@@ -247,6 +248,7 @@ class FactusolDocs
                         'base' => (float) ($r["BAS1$p"] ?? 0),
                         'total' => (float) ($r["TOT$p"] ?? 0),
                         'notes' => self::clean($r["OB1$p"] ?? null),
+                        'fop' => self::clean($r["FOP$p"] ?? null),
                         'order_code' => $type === 'albaran' ? ((int) ($r["PED$p"] ?? 0) ?: null) : null,
                         'synced_at' => now(),
                     ]);

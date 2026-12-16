@@ -1,6 +1,6 @@
 @php
   // Atajos de fechas para los filtros de las listas. $base: ruta de la lista. Conserva el resto de filtros.
-  $h = now('Europe/Madrid'); $keep = collect(request()->query())->except(['desde', 'hasta', 'page', 'anio'])->all();
+  $h = now('Europe/Madrid'); $keep = collect(request()->query())->except(['desde', 'hasta', 'page', 'anio', 'recientes', 'mes', 'tri'])->all();
   $rng = [
     'Hoy' => [$h->toDateString(), $h->toDateString()],
     'Ayer' => [$h->copy()->subDay()->toDateString(), $h->copy()->subDay()->toDateString()],

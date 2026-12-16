@@ -47,19 +47,50 @@
       @endif
     </select>
   </div>
+  @php $stList = \App\Models\FsDoc::statuses($type); @endphp
+  @if($stList)
+  <div style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center" class="small">
+    <span class="muted">Estados:</span>
+    @foreach($stList as $sv => $sl)
+      <label style="display:inline-flex;align-items:center;gap:5px;margin:0;font-weight:600;cursor:pointer"><input type="checkbox" name="est[]" value="{{ $sv }}" @checked(in_array($sv, $ests, true)) onchange="this.form.submit()" style="width:16px;height:16px"> {{ $sl }}</label>
+    @endforeach
+    @if($ests)<a class="muted" href="/documentos/{{ $type }}?{{ http_build_query(collect(request()->query())->except(['est', 'page'])->all()) }}">✕ todos los estados</a>@endif
+  </div>
+  @endif
+  @if($sort !== 'fecha' || $dir !== 'desc')<input type="hidden" name="orden" value="{{ $sort }}"><input type="hidden" name="dir" value="{{ $dir }}">@endif
   <button class="btn" type="submit">Filtrar</button>
   @include('partials_dates', ['base' => '/documentos/'.$type])
 </form>
+@php
+  // Atajos de FactuSOL: Recientes, meses (Ene…Dic) y trimestres (1T…4T) del ejercicio elegido (o del actual)
+  $keepQ = collect(request()->query())->except(['recientes', 'mes', 'tri', 'desde', 'hasta', 'page'])->all();
+  $qurl = fn (array $extra) => '/documentos/'.$type.'?'.http_build_query($keepQ + $extra);
+  $mesesN = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+@endphp
+<div class="card no-print" style="margin:-6px 0 12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center">
+  <div class="row" style="gap:4px;align-items:center;flex-wrap:wrap"><span class="small muted" style="margin-right:4px">Recientes:</span>
+    @foreach(['' => 'Todos', 'hoy' => 'De hoy', 'semana' => 'Última semana', 'mes' => 'Último mes'] as $rk => $rl)
+      <a class="btn sm {{ ($rec === $rk && ! $mes && ! $tri && ($rk !== '' || (! $from && ! $to))) ? '' : 'ghost' }}" href="{{ $qurl($rk !== '' ? ['recientes' => $rk] : []) }}">{{ $rl }}</a>
+    @endforeach
+  </div>
+  <div class="row" style="gap:3px;align-items:center;flex-wrap:wrap"><span class="small muted" style="margin-right:4px">{{ $baseYear }}:</span>
+    @foreach($mesesN as $i => $mn)<a class="btn sm {{ $mes === $i + 1 ? '' : 'ghost' }}" style="padding:4px 7px" href="{{ $qurl(['mes' => $i + 1] + ($year ? [] : [])) }}">{{ $mn }}</a>@endforeach
+    <span style="width:8px"></span>
+    @for($t = 1; $t <= 4; $t++)<a class="btn sm {{ $tri === $t ? '' : 'ghost' }}" style="padding:4px 7px" href="{{ $qurl(['tri' => $t]) }}">{{ $t }}T</a>@endfor
+  </div>
+</div>
 
 @php
-  $sortOpts = ['fecha' => 'Fecha', 'numero' => 'Nº', 'nombre' => $isEntrada ? 'Proveedor' : 'Cliente', 'sunumero' => $type === 'facturarec' ? 'Nº de su factura' : ($isEntrada ? 'Nº de su albarán' : 'Máquina / su nº'), 'importe' => 'Importe'];
-  if (! $isEntrada) { unset($sortOpts['sunumero']); }
+  $sortOpts = ['numero' => 'Nº', 'fecha' => 'Fecha', 'cliente' => $isEntrada ? 'Cód. proveedor' : 'Cód. cliente', 'nombre' => $isEntrada ? 'Proveedor' : 'Nombre',
+    'sunumero' => $type === 'facturarec' ? 'Nº de su factura' : 'Nº de su albarán', 'ref' => 'Su referencia / máquina', 'fop' => 'Forma de pago', 'estado' => 'Estado', 'importe' => 'Total'];
+  if (! in_array($type, ['entrada', 'facturarec'], true)) { unset($sortOpts['sunumero']); }
+  $keepS = collect(request()->query())->except(['orden', 'dir', 'page'])->all();
 @endphp
 <div class="row no-print" style="gap:6px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
   <span class="small muted">Ordenar por:</span>
   @foreach($sortOpts as $sk => $sl)
-    @php $on = $sort === $sk; $nd = $on ? ($dir === 'asc' ? 'desc' : 'asc') : ($sk === 'nombre' || $sk === 'sunumero' ? 'asc' : 'desc'); @endphp
-    <a class="btn sm {{ $on ? '' : 'ghost' }}" href="/documentos/{{ $type }}?{{ http_build_query(array_filter(['orden' => $sk, 'dir' => $nd, 'estado' => $st, 'q' => $q, 'anio' => $year ?: null, 'desde' => $from, 'hasta' => $to], fn ($v) => $v !== null && $v !== '')) }}" title="Pulsa otra vez para invertir el orden">{{ $sl }}@if($on) {{ $dir === 'asc' ? '↑' : '↓' }}@endif</a>
+    @php $on = $sort === $sk; $nd = $on ? ($dir === 'asc' ? 'desc' : 'asc') : (in_array($sk, ['nombre', 'sunumero', 'ref', 'fop', 'cliente', 'estado'], true) ? 'asc' : 'desc'); @endphp
+    <a class="btn sm {{ $on ? '' : 'ghost' }}" href="/documentos/{{ $type }}?{{ http_build_query($keepS + ['orden' => $sk, 'dir' => $nd]) }}" title="Pulsa otra vez para invertir el orden">{{ $sl }} {!! $on ? ($dir === 'asc' ? '▲' : '▼') : '<span style="opacity:.35">▲▼</span>' !!}</a>
   @endforeach
 </div>
 @if($type === 'entrada' && auth()->user()?->canSeeSales())
