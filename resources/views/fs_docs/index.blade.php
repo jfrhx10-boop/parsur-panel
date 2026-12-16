@@ -11,6 +11,92 @@
 @else
   @include('fs_docs._tabs')
 @endif
+@php
+  $stList = \App\Models\FsDoc::statuses($type);
+  $keepQ = collect(request()->query())->except(['recientes', 'mes', 'tri', 'desde', 'hasta', 'page'])->all();
+  $qurl = fn (array $extra) => '/documentos/'.$type.'?'.http_build_query($keepQ + $extra);
+  $mesesN = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+  $hoy = now('Europe/Madrid');
+  $rangos = ['Ayer' => [$hoy->copy()->subDay()->toDateString(), $hoy->copy()->subDay()->toDateString()],
+    'Mes pasado' => [$hoy->copy()->subMonthNoOverflow()->startOfMonth()->toDateString(), $hoy->copy()->subMonthNoOverflow()->endOfMonth()->toDateString()],
+    'Este año' => [$hoy->copy()->startOfYear()->toDateString(), $hoy->toDateString()]];
+  $anyQuick = $rec !== '' || $mes || $tri || $from || $to;
+  $sortOpts = ['numero' => 'Nº', 'fecha' => 'Fecha', 'cliente' => $isEntrada ? 'Cód. proveedor' : 'Cód. cliente', 'nombre' => $isEntrada ? 'Proveedor' : 'Nombre',
+    'sunumero' => $type === 'facturarec' ? 'Nº de su factura' : 'Nº de su albarán', 'ref' => 'Su referencia / máquina', 'fop' => 'Forma de pago', 'estado' => 'Estado', 'importe' => 'Total'];
+  if (! in_array($type, ['entrada', 'facturarec'], true)) { unset($sortOpts['sunumero']); }
+  $keepS = collect(request()->query())->except(['orden', 'dir', 'page'])->all();
+  $anyFilter = $q || $from || $to || $year || $ests || $st !== '' || $rec !== '' || $mes || $tri;
+@endphp
+<div class="fsd">
+<aside class="fsd-side no-print">
+ <details class="fsd-box" open>
+  <summary>Filtros @if($anyFilter)<a class="fsd-clear" href="/documentos/{{ $type }}">✕ quitar</a>@endif</summary>
+  <form method="get" action="/documentos/{{ $type }}">
+    <label for="q">Buscar</label>
+    <input id="q" type="search" name="q" value="{{ $q }}" placeholder="Nº, {{ $isEntrada ? 'proveedor, su albarán' : 'cliente, máquina' }}, referencia…">
+    <div class="fsd-2">
+      <div><label for="desde">Desde</label><input id="desde" type="date" name="desde" value="{{ $from }}"></div>
+      <div><label for="hasta">Hasta</label><input id="hasta" type="date" name="hasta" value="{{ $to }}"></div>
+    </div>
+    <label for="anio">Ejercicio</label>
+    <select id="anio" name="anio" onchange="this.form.submit()"><option value="">Todos</option>@foreach($years as $y)<option value="{{ $y }}" {{ $year === (int) $y ? 'selected' : '' }}>{{ $y }}</option>@endforeach</select>
+    @if($stList)
+      <div class="fsd-h">Estado</div>
+      @foreach($stList as $sv => $sl)
+        <label class="fsd-ck"><input type="checkbox" name="est[]" value="{{ $sv }}" @checked(in_array($sv, $ests, true)) onchange="this.form.submit()"> {{ $sl }}</label>
+      @endforeach
+      @if($st !== '')<input type="hidden" name="estado" value="{{ $st }}">@endif
+    @else
+      <label for="estado">Estado</label>
+      <select id="estado" name="estado" onchange="this.form.submit()">
+        <option value="">Todos</option>
+        @if($type === 'presupuesto')<option value="pendiente" {{ $st === 'pendiente' ? 'selected' : '' }}>Pendientes</option><option value="1" {{ $st === '1' ? 'selected' : '' }}>Aceptados</option>
+        @elseif($type === 'pedido')<option value="pendiente" {{ $st === 'pendiente' ? 'selected' : '' }}>En curso (pendientes de servir)</option><option value="0" {{ $st === '0' ? 'selected' : '' }}>Sin servir nada</option><option value="1" {{ $st === '1' ? 'selected' : '' }}>Parcialmente servidos</option><option value="2" {{ $st === '2' ? 'selected' : '' }}>Servidos</option>
+        @elseif($type === 'pedidoprov')<option value="pendiente" {{ $st === 'pendiente' ? 'selected' : '' }}>Pendientes de recibir</option><option value="2" {{ $st === '2' ? 'selected' : '' }}>Recibidos</option>
+        @elseif($type === 'albaran')<option value="sinfacturar" {{ $st === 'sinfacturar' ? 'selected' : '' }}>Sin facturar</option><option value="1" {{ $st === '1' ? 'selected' : '' }}>Facturados</option>
+        @elseif($type === 'entrada')<option value="0" {{ $st === '0' ? 'selected' : '' }}>Pendientes de facturar</option><option value="1" {{ $st === '1' ? 'selected' : '' }}>Facturadas</option>
+        @elseif($type === 'factura')<option value="sincobrar" {{ $st === 'sincobrar' ? 'selected' : '' }}>Pendientes de cobro</option><option value="2" {{ $st === '2' ? 'selected' : '' }}>Cobradas</option>
+        @endif
+      </select>
+    @endif
+    @if($type === 'factura')
+      <div class="fsd-links" style="margin-top:6px">
+        @foreach(['' => 'Todas', 'sincobrar' => 'Pendientes de cobro'] as $cv => $cl)
+          <a class="{{ $st === (string) $cv ? 'on' : '' }}" href="/documentos/factura?{{ http_build_query(array_filter(['estado' => $cv, 'q' => $q, 'anio' => $year ?: null, 'desde' => $from, 'hasta' => $to], fn ($v) => $v !== null && $v !== '')) }}">{{ $cl }}</a>
+        @endforeach
+      </div>
+    @endif
+    @if($sort !== 'fecha' || $dir !== 'desc')<input type="hidden" name="orden" value="{{ $sort }}"><input type="hidden" name="dir" value="{{ $dir }}">@endif
+    <button class="btn sm" type="submit" style="width:100%;margin-top:10px">Filtrar</button>
+  </form>
+ </details>
+
+ <details class="fsd-box" open>
+  <summary>Recientes</summary>
+  <div class="fsd-links">
+    <a class="{{ ! $anyQuick ? 'on' : '' }}" href="{{ $qurl([]) }}">Todos</a>
+    <a class="{{ $rec === 'hoy' ? 'on' : '' }}" href="{{ $qurl(['recientes' => 'hoy']) }}">Hoy</a>
+    @php $r = $rangos['Ayer']; @endphp<a class="{{ ! $rec && $from === $r[0] && $to === $r[1] ? 'on' : '' }}" href="{{ $qurl(['desde' => $r[0], 'hasta' => $r[1]]) }}">Ayer</a>
+    <a class="{{ $rec === 'semana' ? 'on' : '' }}" href="{{ $qurl(['recientes' => 'semana']) }}">Última semana</a>
+    <a class="{{ $rec === 'mes' ? 'on' : '' }}" href="{{ $qurl(['recientes' => 'mes']) }}">Último mes</a>
+    @foreach(['Mes pasado', 'Este año'] as $rl)@php $r = $rangos[$rl]; @endphp<a class="{{ ! $rec && $from === $r[0] && $to === $r[1] ? 'on' : '' }}" href="{{ $qurl(['desde' => $r[0], 'hasta' => $r[1]]) }}">{{ $rl }}</a>@endforeach
+  </div>
+  <div class="fsd-h">Meses de {{ $baseYear }}</div>
+  <div class="fsd-grid4">@foreach($mesesN as $i => $mn)<a class="{{ $mes === $i + 1 ? 'on' : '' }}" href="{{ $qurl(['mes' => $i + 1]) }}">{{ $mn }}</a>@endforeach</div>
+  <div class="fsd-grid4" style="margin-top:4px">@for($t = 1; $t <= 4; $t++)<a class="{{ $tri === $t ? 'on' : '' }}" href="{{ $qurl(['tri' => $t]) }}">{{ $t }}T</a>@endfor</div>
+ </details>
+
+ <details class="fsd-box" open>
+  <summary>Ordenar por</summary>
+  <div class="fsd-links">
+  @foreach($sortOpts as $sk => $sl)
+    @php $on = $sort === $sk; $nd = $on ? ($dir === 'asc' ? 'desc' : 'asc') : (in_array($sk, ['nombre', 'sunumero', 'ref', 'fop', 'cliente', 'estado'], true) ? 'asc' : 'desc'); @endphp
+    <a class="{{ $on ? 'on' : '' }}" href="/documentos/{{ $type }}?{{ http_build_query($keepS + ['orden' => $sk, 'dir' => $nd]) }}" title="Pulsa otra vez para invertir el orden">{{ $sl }} <span class="fsd-ar">{!! $on ? ($dir === 'asc' ? '▲' : '▼') : '' !!}</span></a>
+  @endforeach
+  </div>
+ </details>
+</aside>
+<div class="fsd-main">
 @if($type === 'albaran' && auth()->user()->canSeeSales())
   @php $mine = \App\Models\PanelAlbaran::whereNull('removed_at')->orderByDesc('id')->limit(8)->get(); @endphp
   @if($mine->isNotEmpty())
@@ -22,88 +108,6 @@
   @endif
 @endif
 
-@if(in_array($type, ['entrada', 'factura'], true))
-  @php $chips = $type === 'entrada' ? ['' => 'Todas', '0' => 'Pendientes de facturar', '1' => 'Facturadas'] : ['' => 'Todas', 'sincobrar' => 'Pendientes de cobro', '2' => 'Cobradas']; @endphp
-  <div class="row" style="gap:6px;margin-bottom:10px">
-    @foreach($chips as $cv => $cl)
-      <a class="btn sm {{ $st === (string) $cv ? '' : 'ghost' }}" href="/documentos/{{ $type }}?{{ http_build_query(array_filter(['estado' => $cv, 'q' => $q, 'anio' => $year ?: null, 'desde' => $from, 'hasta' => $to], fn ($v) => $v !== null && $v !== '')) }}">{{ $cl }}</a>
-    @endforeach
-  </div>
-@endif
-<form class="card row" method="get" action="/documentos/{{ $type }}" style="margin-bottom:14px">
-  <div style="flex:3 1 240px"><label for="q">Buscar</label><input id="q" type="search" name="q" value="{{ $q }}" placeholder="Nº (2026/1764), {{ $isEntrada ? 'proveedor, su albarán' : 'cliente, máquina' }}, referencia o artículo"></div>
-  <div style="flex:0 1 150px"><label for="desde">Desde</label><input id="desde" type="date" name="desde" value="{{ $from }}"></div>
-  <div style="flex:0 1 150px"><label for="hasta">Hasta</label><input id="hasta" type="date" name="hasta" value="{{ $to }}"></div>
-  <div style="flex:0 1 120px"><label for="anio">Ejercicio</label><select id="anio" name="anio"><option value="">Todos</option>@foreach($years as $y)<option value="{{ $y }}" {{ $year === (int) $y ? 'selected' : '' }}>{{ $y }}</option>@endforeach</select></div>
-  @php $stList = \App\Models\FsDoc::statuses($type); @endphp
-  @if(! $stList)
-  <div style="flex:0 1 180px"><label for="estado">Estado</label>
-    <select id="estado" name="estado">
-      <option value="">Todos</option>
-      @if($type === 'presupuesto')<option value="pendiente" {{ $st === 'pendiente' ? 'selected' : '' }}>Pendientes</option><option value="1" {{ $st === '1' ? 'selected' : '' }}>Aceptados</option>
-      @elseif($type === 'pedido')<option value="pendiente" {{ $st === 'pendiente' ? 'selected' : '' }}>En curso (pendientes de servir)</option><option value="0" {{ $st === '0' ? 'selected' : '' }}>Sin servir nada</option><option value="1" {{ $st === '1' ? 'selected' : '' }}>Parcialmente servidos</option><option value="2" {{ $st === '2' ? 'selected' : '' }}>Servidos</option>
-      @elseif($type === 'pedidoprov')<option value="pendiente" {{ $st === 'pendiente' ? 'selected' : '' }}>Pendientes de recibir</option><option value="2" {{ $st === '2' ? 'selected' : '' }}>Recibidos</option>
-      @elseif($type === 'albaran')<option value="sinfacturar" {{ $st === 'sinfacturar' ? 'selected' : '' }}>Sin facturar</option><option value="1" {{ $st === '1' ? 'selected' : '' }}>Facturados</option>
-      @elseif($type === 'entrada')<option value="0" {{ $st === '0' ? 'selected' : '' }}>Pendientes de facturar</option><option value="1" {{ $st === '1' ? 'selected' : '' }}>Facturadas</option>
-      @elseif($type === 'factura')<option value="sincobrar" {{ $st === 'sincobrar' ? 'selected' : '' }}>Pendientes de cobro</option><option value="2" {{ $st === '2' ? 'selected' : '' }}>Cobradas</option>
-      @endif
-    </select>
-  </div>
-  @elseif($st !== '')<input type="hidden" name="estado" value="{{ $st }}">
-  @endif
-  @if($stList)
-  <div style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center" class="small">
-    <span class="muted">Estados:</span>
-    @foreach($stList as $sv => $sl)
-      <label style="display:inline-flex;align-items:center;gap:5px;margin:0;font-weight:600;cursor:pointer"><input type="checkbox" name="est[]" value="{{ $sv }}" @checked(in_array($sv, $ests, true)) onchange="this.form.submit()" style="width:16px;height:16px"> {{ $sl }}</label>
-    @endforeach
-    @if($ests)<a class="muted" href="/documentos/{{ $type }}?{{ http_build_query(collect(request()->query())->except(['est', 'page'])->all()) }}">✕ todos los estados</a>@endif
-  </div>
-  @endif
-  @if($sort !== 'fecha' || $dir !== 'desc')<input type="hidden" name="orden" value="{{ $sort }}"><input type="hidden" name="dir" value="{{ $dir }}">@endif
-  <button class="btn" type="submit">Filtrar</button>
-</form>
-@php
-  // Atajos de FactuSOL: Recientes, meses (Ene…Dic) y trimestres (1T…4T) del ejercicio elegido (o del actual)
-  $keepQ = collect(request()->query())->except(['recientes', 'mes', 'tri', 'desde', 'hasta', 'page'])->all();
-  $qurl = fn (array $extra) => '/documentos/'.$type.'?'.http_build_query($keepQ + $extra);
-  $mesesN = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-@endphp
-@php
-  $hoy = now('Europe/Madrid');
-  $rangos = ['Ayer' => [$hoy->copy()->subDay()->toDateString(), $hoy->copy()->subDay()->toDateString()],
-    'Mes pasado' => [$hoy->copy()->subMonthNoOverflow()->startOfMonth()->toDateString(), $hoy->copy()->subMonthNoOverflow()->endOfMonth()->toDateString()],
-    'Este año' => [$hoy->copy()->startOfYear()->toDateString(), $hoy->toDateString()]];
-  $anyQuick = $rec !== '' || $mes || $tri || $from || $to;
-@endphp
-<div class="card no-print qk">
-  <span class="qk-l">Recientes</span>
-  <a class="btn sm {{ ! $anyQuick ? '' : 'ghost' }}" href="{{ $qurl([]) }}">Todos</a>
-  @foreach(['hoy' => 'Hoy', 'semana' => 'Última semana', 'mes' => 'Último mes'] as $rk => $rl)
-    <a class="btn sm {{ $rec === $rk ? '' : 'ghost' }}" href="{{ $qurl(['recientes' => $rk]) }}">{{ $rl }}</a>
-    @if($rk === 'hoy')@php $r = $rangos['Ayer']; @endphp<a class="btn sm {{ ! $rec && $from === $r[0] && $to === $r[1] ? '' : 'ghost' }}" href="{{ $qurl(['desde' => $r[0], 'hasta' => $r[1]]) }}">Ayer</a>@endif
-  @endforeach
-  @foreach(['Mes pasado', 'Este año'] as $rl)@php $r = $rangos[$rl]; @endphp<a class="btn sm {{ ! $rec && $from === $r[0] && $to === $r[1] ? '' : 'ghost' }}" href="{{ $qurl(['desde' => $r[0], 'hasta' => $r[1]]) }}">{{ $rl }}</a>@endforeach
-  <span class="qk-sep"></span>
-  <span class="qk-l">{{ $baseYear }}</span>
-  @foreach($mesesN as $i => $mn)<a class="btn sm qk-m {{ $mes === $i + 1 ? '' : 'ghost' }}" href="{{ $qurl(['mes' => $i + 1]) }}">{{ $mn }}</a>@endforeach
-  <span class="qk-sep"></span>
-  @for($t = 1; $t <= 4; $t++)<a class="btn sm qk-m {{ $tri === $t ? '' : 'ghost' }}" href="{{ $qurl(['tri' => $t]) }}">{{ $t }}T</a>@endfor
-</div>
-
-@php
-  $sortOpts = ['numero' => 'Nº', 'fecha' => 'Fecha', 'cliente' => $isEntrada ? 'Cód. proveedor' : 'Cód. cliente', 'nombre' => $isEntrada ? 'Proveedor' : 'Nombre',
-    'sunumero' => $type === 'facturarec' ? 'Nº de su factura' : 'Nº de su albarán', 'ref' => 'Su referencia / máquina', 'fop' => 'Forma de pago', 'estado' => 'Estado', 'importe' => 'Total'];
-  if (! in_array($type, ['entrada', 'facturarec'], true)) { unset($sortOpts['sunumero']); }
-  $keepS = collect(request()->query())->except(['orden', 'dir', 'page'])->all();
-@endphp
-<div class="row no-print" style="gap:6px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
-  <span class="small muted">Ordenar por:</span>
-  @foreach($sortOpts as $sk => $sl)
-    @php $on = $sort === $sk; $nd = $on ? ($dir === 'asc' ? 'desc' : 'asc') : (in_array($sk, ['nombre', 'sunumero', 'ref', 'fop', 'cliente', 'estado'], true) ? 'asc' : 'desc'); @endphp
-    <a class="btn sm {{ $on ? '' : 'ghost' }}" href="/documentos/{{ $type }}?{{ http_build_query($keepS + ['orden' => $sk, 'dir' => $nd]) }}" title="Pulsa otra vez para invertir el orden">{{ $sl }} {!! $on ? ($dir === 'asc' ? '▲' : '▼') : '<span style="opacity:.35">▲▼</span>' !!}</a>
-  @endforeach
-</div>
 @if($type === 'entrada' && auth()->user()?->canSeeSales())
 <form id="facbar" class="card" method="post" action="/entradas/facturar" style="display:none;position:sticky;top:8px;z-index:20;margin-bottom:12px;border:2px solid var(--brand, #f5b800)">@csrf
   <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
@@ -151,6 +155,8 @@ document.getElementById('facbar').addEventListener('submit',e=>{const n=document
     @if($docs->hasMorePages())<a class="btn ghost sm" href="{{ $docs->nextPageUrl() }}">Siguientes →</a>@endif
   </div>
 @endif
+</div>
+</div>
 @if($type === 'factura')
 <script>
 // Fecha y medio del cobro de las facturas cobradas (se leen de FactuSOL después de pintar la lista)
