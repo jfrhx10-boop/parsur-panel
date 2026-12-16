@@ -905,5 +905,5 @@ html.dense .t-entrada .doc-n,html.dense .t-facturarec .doc-n{flex-basis:340px}
 html.dense .docs-op .doc-n{flex-basis:255px}
 html.dense .docs-op .op-sum{flex-basis:300px}
 html.dense .doc-r{min-width:300px;justify-content:flex-end}
-html.dense .doc-r .badge.ok{order:-1}
+html.dense .doc-r .badge.cob{order:-1}
 html.dense .doc-r .doc-fop{order:-2}

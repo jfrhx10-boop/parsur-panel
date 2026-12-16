@@ -15,7 +15,7 @@
     <span class="doc-r">
       <span class="doc-t">{{ eur($d->total) }}</span>
       <span class="badge {{ $d->statusClass() }}">{{ $d->statusLabel() }}</span>
-      @if($d->type === 'albaran' && (int) $d->paid > 0)<span class="badge ok">Cobrado</span>@endif
+      @if($d->type === 'albaran' && (int) $d->paid > 0)<span class="badge ok cob">Cobrado</span>@endif
       @if($d->type === 'factura' && (int) $d->status > 0)<span class="small muted fs-cobro" data-cobro="{{ $d->year }}-{{ $d->code }}" style="display:block;text-align:right"></span>@endif
     </span>
   </summary>
