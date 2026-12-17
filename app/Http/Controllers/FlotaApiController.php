@@ -20,6 +20,12 @@ class FlotaApiController extends Controller
         return response()->json(['clave' => FlotaLink::publicKey()]);
     }
 
+    /** Nunca sale hacia DLG una línea interna: costes, márgenes, proveedores o notas de cobro. */
+    public static function internalLine(?string $d): bool
+    {
+        return (bool) preg_match('/\\b(?:coste|costo|margen|proveedor|pvp\\s*prov|compra a|cobrado|enviar a)\\b|\\bprov\\./iu', (string) $d);
+    }
+
     public static function findByNif(string $nif): ?Customer
     {
         $nif = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $nif));
@@ -48,7 +54,7 @@ class FlotaApiController extends Controller
             foreach (Portal::purchases(Portal::docs($c, $m)) as $d) {
                 $k = $d->date?->toDateString() ?? 'sin fecha';
                 foreach ($d->lines as $l) {
-                    if (trim((string) $l->description) === '' && (float) $l->total == 0) {
+                    if ((trim((string) $l->description) === '' && (float) $l->total == 0) || self::internalLine($l->description)) {
                         continue;
                     }
                     $days[$k]['lineas'][] = ['descripcion' => $l->description, 'cantidad' => (float) $l->qty, 'importe' => round((float) $l->total, 2)];
@@ -112,7 +118,7 @@ class FlotaApiController extends Controller
             'albaranes' => $docs->map(fn ($d) => [
             'numero' => $d->number(), 'fecha' => $d->date?->toDateString(), 'referencia' => $d->ref, 'base' => (float) $d->base, 'total' => (float) $d->total,
             'devolucion' => (float) $d->total < 0,
-            'lineas' => $d->lines->filter(fn ($l) => trim((string) $l->description) !== '' || (float) $l->total != 0)->map(fn ($l) => [
+            'lineas' => $d->lines->filter(fn ($l) => (trim((string) $l->description) !== '' || (float) $l->total != 0) && ! self::internalLine($l->description))->map(fn ($l) => [
                 'descripcion' => (string) $l->description, 'cantidad' => (float) $l->qty, 'precio' => (float) $l->price, 'dto' => (float) $l->discount, 'importe' => round((float) $l->total, 2),
             ])->values(),
         ])->values()]);
