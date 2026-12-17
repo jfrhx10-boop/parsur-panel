@@ -23,6 +23,8 @@ class SupplierNoteParser
         $perRow = [];
         $all = [];
         foreach ($rows as $i => $row) {
+            // Llamada a nota al pie pegada a la referencia («1S1164 (1) SELLO…», Finanzauto): ni es cantidad ni descripción
+            $row = preg_replace('/^((?:\d{1,4}\s+)?(?=\S*\d)[A-Z0-9][A-Z0-9\-\/\.]{3,})\s*\(\d\)(?=\s)/iu', '$1', $row) ?? $row;
             $tok = preg_split('/\s+/u', $row);
             $cands = self::candidates($tok);
             $perRow[$i] = [$tok, $cands];
@@ -88,6 +90,10 @@ class SupplierNoteParser
                     break;
                 }
                 $desc[] = $tok[$k];
+            }
+            // La ubicación en el almacén del proveedor («R214141503», Finanzauto) no es parte de la descripción
+            if (count($desc) > 1 && preg_match('/^R\d{9}$/', (string) end($desc))) {
+                array_pop($desc);
             }
             $lines[] = [
                 'ref' => $hit['raw'], 'art' => $known[$hit['norm']] ?? null, 'desc' => mb_substr(trim(implode(' ', $desc)), 0, 100),
@@ -294,6 +300,10 @@ class SupplierNoteParser
         }
         $re = '/(?:ALBAR[AÁ]N|DELIVERY\s+NOTE|N[ºO°]\s*ALB\w*|ALB\.)\s*(?:DE\s+(?:VENTA|ENTREGA|SALIDA)\s*)?(?:N[UÚ]M(?:ERO)?\.?|N[ºO°]?\.?|#)?\s*[:;\-\.,]{0,3}\s*([A-Z]{0,8}[\-\/]?\d[A-Z0-9\/\-\.]{1,18})/iu';
         foreach ($rows as $i => $r) {
+            // «ALBARÁN / FECHA: 802730651 / 16.12.2026» (Finanzauto)
+            if (preg_match('/ALBAR[AÁ]N\s*\/\s*FECHA\s*[:;.]?\s*([A-Z]{0,4}\d[A-Z0-9\-]{3,18})\s*\/\s*\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}/iu', $r, $m)) {
+                return mb_strtoupper($m[1]);
+            }
             if (preg_match($re, $r, $m) && ! preg_match('/^\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}$/', $m[1])) {
                 return mb_strtoupper(rtrim(trim($m[1]), '.-/'));
             }
@@ -317,7 +327,9 @@ class SupplierNoteParser
                 return sprintf('%04d-%02d-%02d', $y, $mo, $m[1]);
             }
         }
-        if (preg_match('/\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4}|\d{2})\b/', $text, $m)) {
+        // La primera fecha válida: se saltan las que no pueden ser del documento (p. ej. la del Registro Mercantil, «7-11-1930»)
+        preg_match_all('/\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4}|\d{2})\b/', $text, $all, PREG_SET_ORDER);
+        foreach ($all as $m) {
             $y = (int) $m[3] < 100 ? 2000 + (int) $m[3] : (int) $m[3];
             if (checkdate((int) $m[2], (int) $m[1], $y) && $y >= 2015 && $y <= (int) date('Y') + 1) {
                 return sprintf('%04d-%02d-%02d', $y, $m[2], $m[1]);
@@ -343,7 +355,7 @@ class SupplierNoteParser
         if (preg_match_all('/(?:base\s+imponible|total\s+neto|importe\s+neto|importe\s+sin\s+iva|subtotal)[^\d\n]{0,60}([\d\.]+,\d{2}|\d+\.\d{2})/iu', $text, $m)) {
             $base = $num(end($m[1]));
         }
-        if (preg_match_all('/\b(?:total|importe\s+con\s+iva)(?:\s+(?:factura|albar[aá]n|a\s+pagar|documento))?\s*[:€]?\s*([\d\.]+,\d{2}|\d+\.\d{2})\s*(?:€|eur)?/iu', $text, $m)) {
+        if (preg_match_all('/\b(?:total|importe\s+con\s+iva)(?:\s+(?:factura|albar[aá]n|a\s+pagar|documento|con\s+iva))?\s*(?:\(EUR\))?\s*[:€]?\s*([\d\.]+,\d{2}|\d+\.\d{2})\s*(?:€|eur)?/iu', $text, $m)) {
             $total = $num(end($m[1]));
         }
 

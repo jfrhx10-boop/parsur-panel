@@ -268,8 +268,8 @@ Reglas:
 - number: el número del propio documento (albarán/factura/abono). No confundir con el nº de pedido, presupuesto, cliente o «su referencia».
 - date: la fecha del documento (no la de vencimiento ni la de entrega), en formato AAAA-MM-DD.
 - Líneas: una por cada artículo, de TODAS las páginas, en orden. No repitas líneas de «suma y sigue», subtotales ni cabeceras repetidas.
-  · ref: el código de artículo del proveedor exactamente como aparece (con puntos, guiones, barras y espacios). Si la línea no tiene código, "".
-  · description: la descripción del artículo.
+  · ref: el código de artículo del proveedor exactamente como aparece (con puntos, guiones, barras y espacios), sin las llamadas a notas al pie: «1S1164 (1)» es 1S1164. Si la línea no tiene código, "".
+  · description: la descripción del artículo, sin el lote ni la ubicación de almacén.
   · qty: unidades servidas/facturadas. En un abono o devolución las cantidades van en NEGATIVO.
   · unit_price: precio unitario antes de descuentos (null si el documento no lleva precios).
   · discount_pct y discount2_pct: descuentos de la línea en % (0 si no hay).
