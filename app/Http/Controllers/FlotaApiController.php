@@ -62,7 +62,14 @@ class FlotaApiController extends Controller
             }
             krsort($days);
 
+            // Albaranes de esta máquina (también las devoluciones, que van en negativo), para que DLG pueda descargarlos.
+            $notes = Portal::docs($c, $m)->where('type', 'albaran')->filter(fn ($d) => (int) $d->lines_count > 0 || $d->lines->isNotEmpty())
+                ->sortByDesc(fn ($d) => ($d->date?->toDateString() ?? '').sprintf('%08d', $d->code))->values()
+                ->map(fn ($d) => ['numero' => $d->number(), 'fecha' => $d->date?->toDateString(), 'base' => round((float) $d->base, 2), 'total' => round((float) $d->total, 2),
+                    'devolucion' => (float) $d->total < 0 || (float) $d->base < 0]);
+
             return [
+                'albaranes' => $notes,
                 'id' => $m->id, 'marca' => $m->brand, 'modelo' => $m->model, 'serie' => $m->serial, 'anio' => $m->year, 'horas' => $m->hours,
                 'tipo' => $m->type, 'donde' => $m->whereLabel(), 'notas' => $m->notes,
                 'avisos' => collect($m->alerts())->map(fn ($a) => $a['text'].($a['when'] ? ' · '.$a['when'] : ''))->values(),
@@ -83,13 +90,28 @@ class FlotaApiController extends Controller
         if (! $c || ! $c->codcli) {
             return response()->json(['ok' => true, 'albaranes' => []]);
         }
-        $since = (string) ($request->json()->all()['desde'] ?? now()->startOfYear()->toDateString());
-        $docs = \App\Models\FsDoc::query()->where('type', 'albaran')->where('codcli', $c->codcli)->where('lines_count', '>', 0)
-            ->where('date', '>=', preg_match('/^\d{4}-\d\d-\d\d$/', $since) ? $since : now()->startOfYear()->toDateString())
-            ->with('lines')->orderBy('date')->orderBy('code')->limit(300)->get();
+        $j = (array) $request->json()->all();
+        $since = (string) ($j['desde'] ?? now()->startOfYear()->toDateString());
+        $q = \App\Models\FsDoc::query()->where('type', 'albaran')->where('codcli', $c->codcli)->where('lines_count', '>', 0);
+        // Unos albaranes concretos («2026/2040»…), para descargarlos en PDF desde el programa de DLG.
+        $nums = collect((array) ($j['numeros'] ?? []))->map(fn ($n) => preg_match('/^(\d{4})\/(\d{1,8})$/', trim((string) $n), $x) ? [(int) $x[1], (int) $x[2]] : null)->filter()->take(100);
+        if ($nums->isNotEmpty()) {
+            $q->where(function ($w) use ($nums) {
+                foreach ($nums as [$y, $n]) {
+                    $w->orWhere(fn ($x) => $x->where('year', $y)->where('code', $n));
+                }
+            });
+        } else {
+            $q->where('date', '>=', preg_match('/^\d{4}-\d\d-\d\d$/', $since) ? $since : now()->startOfYear()->toDateString());
+        }
+        $docs = $q->with('lines')->orderBy('date')->orderBy('code')->limit(300)->get();
+        $emp = json_decode((string) \App\Models\Setting::get('emp_json'), true) ?: [];
 
-        return response()->json(['ok' => true, 'albaranes' => $docs->map(fn ($d) => [
+        return response()->json(['ok' => true, 'emisor' => array_intersect_key($emp, array_flip(['name', 'nif', 'address', 'postcode', 'city', 'province', 'phone', 'email', 'web'])),
+            'cliente' => ['nombre' => $c->name, 'nif' => $c->nif, 'direccion' => $c->address, 'cp' => $c->postcode, 'poblacion' => $c->city, 'provincia' => $c->province],
+            'albaranes' => $docs->map(fn ($d) => [
             'numero' => $d->number(), 'fecha' => $d->date?->toDateString(), 'referencia' => $d->ref, 'base' => (float) $d->base, 'total' => (float) $d->total,
+            'devolucion' => (float) $d->total < 0,
             'lineas' => $d->lines->filter(fn ($l) => trim((string) $l->description) !== '' || (float) $l->total != 0)->map(fn ($l) => [
                 'descripcion' => (string) $l->description, 'cantidad' => (float) $l->qty, 'precio' => (float) $l->price, 'dto' => (float) $l->discount, 'importe' => round((float) $l->total, 2),
             ])->values(),
