@@ -124,6 +124,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pedidos-factusol/{year}/{code}/cliente', [\App\Http\Controllers\OrderReceiptsController::class, 'setCustomer'])->whereNumber(['year', 'code'])->middleware('sales');
     Route::post('/pedidos-factusol/{year}/{code}/albaran-todo', [\App\Http\Controllers\OrderReceiptsController::class, 'albaranTodo'])->whereNumber(['year', 'code'])->middleware('sales');
     Route::post('/pedidos-factusol/{year}/{code}/albaran/{alb}/quitar', [\App\Http\Controllers\OrderReceiptsController::class, 'albaranQuitar'])->whereNumber(['year', 'code', 'alb'])->middleware('sales');
+    Route::post('/pedidos-factusol/{year}/{code}/albaran/{alb}/quitar-factusol', [\App\Http\Controllers\OrderReceiptsController::class, 'albaranQuitarFs'])->whereNumber(['year', 'code', 'alb'])->middleware('sales');
     Route::post('/albaranes/{year}/{alb}/borrar-suelto', [\App\Http\Controllers\OrderReceiptsController::class, 'albaranHuerfanoQuitar'])->whereNumber(['year', 'alb'])->middleware('sales');
     Route::post('/albaranes/{year}/{alb}/cobro', [\App\Http\Controllers\OrderReceiptsController::class, 'albaranCobro'])->whereNumber(['year', 'alb'])->middleware('sales');
     Route::post('/pedidos-factusol/{year}/{code}/lineas', [\App\Http\Controllers\OrderReceiptsController::class, 'addLine'])->whereNumber(['year', 'code'])->middleware('sales');

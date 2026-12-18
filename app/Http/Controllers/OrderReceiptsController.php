@@ -284,6 +284,19 @@ class OrderReceiptsController extends Controller
         return back()->with('ok', "Albarán $alb eliminado de FactuSOL. El pedido recupera su estado anterior.");
     }
 
+    /** Quita un albarán hecho en FactuSOL que sirve este pedido; sus cantidades vuelven a pendiente. */
+    public function albaranQuitarFs(int $year, int $code, int $alb)
+    {
+        abort_unless(auth()->user()->canSeeSales(), 403);
+        try {
+            (new \App\Services\AlbaranCreator)->removeForeign($year, $code, $alb);
+        } catch (\Throwable $e) {
+            return back()->withErrors(['fs' => $e->getMessage()]);
+        }
+
+        return back()->with('ok', "Albarán $alb (hecho en FactuSOL) eliminado. Sus líneas vuelven a estar pendientes en el pedido $code.");
+    }
+
     /** Borra un albarán del panel que se quedó suelto en FactuSOL (sin registro en el panel). Solo administradores. */
     public function albaranHuerfanoQuitar(int $year, int $alb)
     {

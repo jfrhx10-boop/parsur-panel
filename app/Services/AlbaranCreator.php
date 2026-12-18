@@ -497,4 +497,83 @@ class AlbaranCreator
         $this->dropLocal($year, $alb);
         Activity::log('albaran_quitado', "alb $alb de pedido $code");
     }
+
+    /**
+     * Quita un albarán hecho en FactuSOL (no desde el panel) que sirve un pedido: devuelve sus cantidades
+     * a pendiente en las líneas del pedido (por artículo) y borra el albarán. Solo si no está facturado
+     * y todas sus líneas vienen de ese pedido.
+     */
+    public function removeForeign(int $year, int $code, int $alb): void
+    {
+        $api = new FactusolClient;
+        $h = $api->table($year, 'F_ALB', "CODALB = $alb")[0] ?? null;
+        $ped = $api->table($year, 'F_PCL', "CODPCL = $code")[0] ?? null;
+        if (! $h || ! $ped) {
+            throw new RuntimeException("No encuentro el albarán $alb o el pedido $code en FactuSOL.");
+        }
+        if ((int) ($h['ESTALB'] ?? 0) !== 0) {
+            throw new RuntimeException("El albarán $alb ya está facturado; no se toca.");
+        }
+        if ((int) ($h['CLIALB'] ?? 0) !== (int) ($ped['CLIPCL'] ?? -1)) {
+            throw new RuntimeException("El albarán $alb es de otro cliente; no lo borro.");
+        }
+        $ll = $api->table($year, 'F_LAL', "CODLAL = $alb");
+        if (! $ll) {
+            throw new RuntimeException("El albarán $alb no tiene líneas.");
+        }
+        $pl = $api->table($year, 'F_LPC', "CODLPC = $code");
+        usort($pl, fn ($a, $b) => (int) $a['POSLPC'] <=> (int) $b['POSLPC']);
+        $tip = (string) ($pl[0]['TIPLPC'] ?? '1');
+        $back = [];
+        foreach ($ll as $l) {
+            $art = trim((string) ($l['ARTLAL'] ?? ''));
+            $q = (float) ($l['CANLAL'] ?? 0);
+            if ($art === '' && abs($q) < 0.0001) {
+                continue; // línea de texto
+            }
+            if (($l['DOCLAL'] ?? '') !== 'C' || (int) ($l['DCOLAL'] ?? 0) !== $code) {
+                throw new RuntimeException("El albarán $alb tiene líneas que no vienen del pedido $code; bórralo en FactuSOL.");
+            }
+            $done = false;
+            foreach ($pl as $p) {
+                $pos = (int) $p['POSLPC'];
+                $served = (float) $p['CANLPC'] - (float) $p['PENLPC'] - (float) ($back[$pos] ?? 0);
+                if (trim((string) $p['ARTLPC']) === $art && $served >= $q - 0.0001) {
+                    $back[$pos] = (float) ($back[$pos] ?? 0) + $q;
+                    $done = true;
+                    break;
+                }
+            }
+            if (! $done) {
+                throw new RuntimeException("No encuentro en el pedido $code la línea servida de $art ($q); bórralo en FactuSOL.");
+            }
+        }
+        $any = false;
+        foreach ($pl as $p) {
+            $pos = (int) $p['POSLPC'];
+            $pend = (float) $p['PENLPC'];
+            if (isset($back[$pos])) {
+                $pend = round(min((float) $p['CANLPC'], $pend + $back[$pos]), 4);
+                $api->update($year, 'F_LPC', ['TIPLPC' => $tip, 'CODLPC' => $code, 'POSLPC' => $pos, 'PENLPC' => $pend]);
+            }
+            if ($pend < (float) $p['CANLPC'] - 0.0001) {
+                $any = true;
+            }
+        }
+        $api->delete($year, 'F_LAL', "CODLAL = $alb");
+        $api->delete($year, 'F_ALB', "CODALB = $alb");
+        $api->update($year, 'F_PCL', ['TIPPCL' => $tip, 'CODPCL' => $code, 'ESTPCL' => $any ? 1 : 0]);
+        if (count($api->table($year, 'F_ALB', "CODALB = $alb")) + count($api->table($year, 'F_LAL', "CODLAL = $alb"))) {
+            throw new RuntimeException("No se ha borrado del todo el albarán $alb; revísalo en FactuSOL.");
+        }
+        $fs = FsDoc::where('type', 'pedido')->where('year', $year)->where('code', $code)->first();
+        if ($fs) {
+            $fs->update(['status' => $any ? 1 : 0]);
+            foreach ($back as $pos => $q) {
+                FsDocLine::where('doc_id', $fs->id)->where('pos', $pos)->increment('pending', $q);
+            }
+        }
+        $this->dropLocal($year, $alb);
+        Activity::log('albaran_quitado', "alb $alb (hecho en FactuSOL) de pedido $code");
+    }
 }
