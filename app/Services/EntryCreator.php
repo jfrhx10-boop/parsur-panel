@@ -416,6 +416,63 @@ class EntryCreator
         }
     }
 
+    /**
+     * Deshace una factura recibida hecha con «Facturar entradas»: borra la factura y deja
+     * sus entradas otra vez sin facturar (el stock no se toca, lo movieron las entradas).
+     *
+     * @return array{entries:int[],total:float}
+     */
+    public function undoInvoice(int $year, int $code): array
+    {
+        $api = new FactusolClient;
+        $h = $api->table($year, 'F_FRE', "CODFRE = $code")[0] ?? null;
+        if (! $h) {
+            throw new RuntimeException("No encuentro la factura recibida $code en FactuSOL $year.");
+        }
+        if ((int) ($h['ESTFRE'] ?? 0) !== 0) {
+            throw new RuntimeException("La factura recibida $code ya tiene pagos apuntados; quítala en FactuSOL.");
+        }
+        $lines = $api->table($year, 'F_LFR', "CODLFR = $code");
+        if (! $lines) {
+            throw new RuntimeException("La factura recibida $code no tiene líneas; revísala en FactuSOL.");
+        }
+        $ents = [];
+        foreach ($lines as $l) {
+            if (($l['DOCLFR'] ?? '') !== 'E' || (int) ($l['DCOLFR'] ?? 0) <= 0) {
+                throw new RuntimeException("La factura recibida $code no viene entera de entradas (tiene líneas sueltas, que mueven stock); bórrala en FactuSOL.");
+            }
+            $ents[(int) $l['DCOLFR']] = (string) ($l['DTPLFR'] ?? '1');
+        }
+        $total = round((float) ($h['TOTFRE'] ?? 0), 2);
+        $api->delete($year, 'F_LFR', "CODLFR = $code");
+        $api->delete($year, 'F_FRE', "CODFRE = $code");
+        if (count($api->table($year, 'F_FRE', "CODFRE = $code")) + count($api->table($year, 'F_LFR', "CODLFR = $code"))) {
+            throw new RuntimeException("No se ha borrado del todo la factura recibida $code; revísala en FactuSOL.");
+        }
+        $bad = [];
+        foreach ($ents as $ent => $tip) {
+            try {
+                $api->update($year, 'F_ENT', ['TIPENT' => $tip ?: '1', 'CODENT' => $ent, 'ESTENT' => 0]);
+            } catch (\Throwable $e) {
+            }
+            $back = $api->table($year, 'F_ENT', "CODENT = $ent")[0] ?? null;
+            if (! $back || (int) ($back['ESTENT'] ?? 1) !== 0) {
+                $bad[] = $ent;
+            }
+        }
+        FsDoc::where('type', 'facturarec')->where('year', $year)->where('code', $code)->delete();
+        Activity::log('factura_entradas_deshecha', "Factura recibida $year/$code borrada; entradas ".implode(', ', array_keys($ents)).' sin facturar');
+        try {
+            (new FactusolDocs)->quick(['facturarec', 'entrada'], 10, true);
+        } catch (\Throwable $e) {
+        }
+        if ($bad) {
+            throw new RuntimeException("Factura recibida $code borrada, pero no he podido dejar sin facturar la entrada ".implode(', ', $bad).'. Revísala en FactuSOL.');
+        }
+
+        return ['entries' => array_keys($ents), 'total' => $total];
+    }
+
     public function remove(PanelEntrada $pe): void
     {
         if ($pe->removed_at) {

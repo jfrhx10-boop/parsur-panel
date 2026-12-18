@@ -112,6 +112,19 @@ class NewEntryController extends Controller
         return redirect('/documentos/facturarec')->with('ok', "Factura recibida {$r['code']} creada en FactuSOL con las entradas ".implode(', ', $r['entries'])." ({$r['lines']} líneas, total ".eur($r['total']).' con IVA). Las entradas quedan facturadas; el stock no se toca.');
     }
 
+    /** Borra una factura recibida hecha desde entradas y deja esas entradas sin facturar. */
+    public function undoInvoice(int $year, int $code)
+    {
+        abort_unless(auth()->user()->canSeeSales(), 403);
+        try {
+            $r = (new EntryCreator)->undoInvoice($year, $code);
+        } catch (\Throwable $e) {
+            return back()->withErrors(['fs' => $e->getMessage()]);
+        }
+
+        return back()->with('ok', "Factura recibida $code borrada de FactuSOL (".eur($r['total']).'). Las entradas '.implode(', ', $r['entries']).' vuelven a estar sin facturar.');
+    }
+
     public function remove(PanelEntrada $pe)
     {
         try {
