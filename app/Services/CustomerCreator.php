@@ -39,6 +39,12 @@ class CustomerCreator
                 $h[$k] = '';
             }
         }
+        // IVA general siempre: la plantilla puede ser un cliente exento, intracomunitario o con recargo
+        foreach (['REQCLI' => 0, 'IVACLI' => 0] as $k => $v) {
+            if (array_key_exists($k, $h)) {
+                $h[$k] = $v;
+            }
+        }
         if (array_key_exists('TARCLI', $h)) {
             $h['TARCLI'] = (int) ($d['tariff'] ?? 1) ?: 1; // tarifa 1 salvo que se diga otra
         }

@@ -238,6 +238,26 @@ class CustomersController extends Controller
         return back()->with('ok', 'Nombre cambiado en FactuSOL'.($quotes ? " y en $quotes presupuesto(s)." : '.'));
     }
 
+    /** Pone al cliente en IVA general (sin recargo de equivalencia ni IVA especial) en FactuSOL. */
+    public function ivaGeneral(Customer $customer)
+    {
+        abort_unless(auth()->user()->canSeeSales() && $customer->codcli, 403);
+        try {
+            $api = new \App\Services\FactusolClient;
+            $year = (int) date('Y');
+            $api->update($year, 'F_CLI', ['CODCLI' => (int) $customer->codcli, 'REQCLI' => 0, 'IVACLI' => 0]);
+            $row = $api->table($year, 'F_CLI', 'CODCLI = '.(int) $customer->codcli)[0] ?? null;
+            if (! $row || (int) ($row['REQCLI'] ?? 1) !== 0 || (int) ($row['IVACLI'] ?? 1) !== 0) {
+                throw new \RuntimeException('FactuSOL no ha guardado el cambio.');
+            }
+        } catch (\Throwable $e) {
+            return back()->withErrors(['fs' => $e->getMessage()]);
+        }
+        Activity::log('cliente_iva_general', "cliente {$customer->codcli}");
+
+        return back()->with('ok', "Cliente {$customer->codcli}: IVA general en FactuSOL.");
+    }
+
     public function updateContact(Request $request, Customer $customer)
     {
         $data = $request->validate(['mobile' => ['nullable', 'string', 'max:30'], 'phone' => ['nullable', 'string', 'max:30'], 'email' => ['nullable', 'email', 'max:100']]);
