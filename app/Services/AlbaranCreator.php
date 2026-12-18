@@ -106,6 +106,14 @@ class AlbaranCreator
         if (! $todo) {
             throw new RuntimeException('No hay nada recibido pendiente de servir en este pedido.');
         }
+        // Las líneas de texto del pedido (COBRADO, ENVIAR A, notas: sin artículo y sin cantidad) pasan también al albarán, en su sitio
+        foreach ($pl as $l) {
+            $pos = (int) $l['POSLPC'];
+            if (! isset($todo[$pos]) && trim((string) ($l['ARTLPC'] ?? '')) === '' && abs((float) ($l['CANLPC'] ?? 0)) < 0.0001 && trim((string) ($l['DESLPC'] ?? '')) !== '') {
+                $todo[$pos] = ['row' => $l, 'qty' => 0.0, 'pend' => max(0.0, (float) $l['PENLPC'])];
+            }
+        }
+        ksort($todo);
 
         // Plantilla: último albarán
         $max = $api->query($year, 'SELECT MAX(CODALB) AS M FROM F_ALB');
