@@ -9,12 +9,17 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Conector MCP del panel para Claude (solo lectura).
+ * Conector MCP del panel para Claude.
+ *
+ * Lectura: consultas SELECT a FactuSOL y a la base del panel.
+ * Escritura (solo si está activada en Ajustes): panel_peticion lanza una petición interna a
+ * cualquier pantalla o acción del panel como el usuario que activó el conector, así que pasa
+ * por la misma lógica que usa el equipo (sincronía con FactuSOL, SIGAUS, portes, permisos…).
  *
  * Claude lo añade como «conector personalizado» con la dirección secreta
  * https://panel.recambiosparsur.com/mcp/{clave}. La clave se genera en Ajustes y
  * se guarda cifrada; sin clave configurada el conector no existe (404).
- * Habla JSON-RPC 2.0 (MCP, transporte HTTP) y solo permite consultas SELECT.
+ * Habla JSON-RPC 2.0 (MCP, transporte HTTP).
  */
 class McpController extends Controller
 {
@@ -69,7 +74,8 @@ class McpController extends Controller
                 'protocolVersion' => in_array($params['protocolVersion'] ?? '', self::VERSIONS, true) ? $params['protocolVersion'] : self::VERSIONS[0],
                 'capabilities' => ['tools' => ['listChanged' => false]],
                 'serverInfo' => ['name' => 'panel-parsur', 'title' => 'Panel Recambios Parsur', 'version' => '1.0.0'],
-                'instructions' => 'Panel interno de Recambios Parsur conectado a FactuSOL (DELSOL). Solo lectura. '
+                'instructions' => 'Panel interno de Recambios Parsur conectado a FactuSOL (DELSOL). '
+                    .(self::canWrite() ? 'Para leer usa las consultas SQL; para cambiar algo usa panel_peticion, que hace lo mismo que el equipo en el panel. ' : 'Solo lectura. ')
                     .'Para saber qué columnas tiene una tabla de FactuSOL, usa factusol_columnas antes de escribir la consulta. '
                     .'Los documentos de cada año están en su ejercicio: para comparar varios años, consulta cada año por separado.',
             ]),
@@ -84,7 +90,7 @@ class McpController extends Controller
     {
         $year = ['type' => 'integer', 'description' => 'Ejercicio (año) de FactuSOL. Por defecto, el actual.'];
 
-        return [
+        $tools = [
             [
                 'name' => 'factusol_consulta',
                 'title' => 'Consulta SQL a FactuSOL',
@@ -124,6 +130,36 @@ class McpController extends Controller
                 'annotations' => ['readOnlyHint' => true, 'openWorldHint' => false],
             ],
         ];
+
+        if (self::canWrite()) {
+            $tools[] = [
+                'name' => 'panel_peticion',
+                'title' => 'Acción en el panel',
+                'description' => 'Hace una petición interna al panel (panel.recambiosparsur.com) como el usuario que activó el conector, '
+                    .'igual que si se pulsara en el panel: GET para ver una pantalla, POST para guardar. Pasa por la lógica del panel, '
+                    .'que escribe en FactuSOL cuando toca. Ejemplos: POST /nuevo/presupuesto; POST /presupuestos/{id}/lineas con art, description, qty; '
+                    .'POST /presupuestos/{id} con lines[n][price]; POST /presupuestos/{id}/maquina con accion=elegir y machine_id. '
+                    .'Las rutas están en routes/web.php del repositorio jfrhx10-boop/parsur-panel. Devuelve el estado, la redirección, '
+                    .'los mensajes de aviso o error y el cuerpo (texto o JSON, recortado). Las escrituras en FactuSOL tardan unos segundos en verse.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'metodo' => ['type' => 'string', 'enum' => ['GET', 'POST'], 'description' => 'GET para leer, POST para guardar o ejecutar.'],
+                        'ruta' => ['type' => 'string', 'description' => 'Ruta del panel empezando por /, con su consulta si hace falta (p. ej. /presupuestos/123).'],
+                        'datos' => ['type' => 'object', 'description' => 'Campos del formulario (POST) o de la consulta (GET). Admite listas y objetos anidados.', 'additionalProperties' => true],
+                    ],
+                    'required' => ['metodo', 'ruta'],
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => true, 'openWorldHint' => false],
+            ];
+        }
+
+        return $tools;
+    }
+
+    public static function canWrite(): bool
+    {
+        return Setting::get('mcp_write') === '1' && Setting::get('mcp_user_id');
     }
 
     private function call($id, string $name, array $args): array
@@ -133,9 +169,10 @@ class McpController extends Controller
                 'factusol_consulta' => $this->factusolQuery((string) ($args['sql'] ?? ''), $this->year($args)),
                 'factusol_columnas' => $this->factusolColumns((string) ($args['tabla'] ?? ''), $this->year($args)),
                 'panel_consulta' => $this->panelQuery((string) ($args['sql'] ?? '')),
+                'panel_peticion' => $this->panelRequest((string) ($args['metodo'] ?? 'GET'), (string) ($args['ruta'] ?? ''), (array) ($args['datos'] ?? [])),
                 default => throw new \InvalidArgumentException('Herramienta desconocida: '.$name),
             };
-            Activity::log('mcp_'.$name, mb_substr(json_encode($args, JSON_UNESCAPED_UNICODE), 0, 500), null);
+            Activity::log('mcp_'.$name, 'Claude: '.mb_substr(json_encode($args, JSON_UNESCAPED_UNICODE), 0, 500), self::canWrite() ? (int) Setting::get('mcp_user_id') : null);
 
             return $this->result($id, ['content' => [['type' => 'text', 'text' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)]]]);
         } catch (\Throwable $e) {
@@ -205,6 +242,72 @@ class McpController extends Controller
         }
 
         return $this->trimRows($rows);
+    }
+
+    /** Petición interna al panel como el usuario que activó el conector. */
+    private function panelRequest(string $method, string $path, array $data): array
+    {
+        if (! self::canWrite()) {
+            throw new \RuntimeException('La edición desde Claude está desactivada en Ajustes.');
+        }
+        $method = strtoupper($method) === 'POST' ? 'POST' : 'GET';
+        if (! str_starts_with($path, '/') || str_starts_with($path, '//') || preg_match('#^/(mcp|entrar|salir|instalar|invitacion|ajustes/claude|usuarios)#i', $path)) {
+            throw new \InvalidArgumentException('Ruta no permitida.');
+        }
+        $user = \App\Models\User::find((int) Setting::get('mcp_user_id'));
+        if (! $user) {
+            throw new \RuntimeException('El usuario que activó el conector ya no existe: vuelve a generarlo en Ajustes.');
+        }
+
+        $original = app('request');
+        $sub = \Illuminate\Http\Request::create($path, $method, $data, [], [], [
+            'HTTP_ACCEPT' => 'application/json, text/html;q=0.9',
+            'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+            'REMOTE_ADDR' => $original->ip(),
+        ]);
+        $sub->attributes->set('mcp_internal', true);
+
+        $guard = auth()->guard('web');
+        $guard->setUser($user);
+        try {
+            $res = app(\Illuminate\Contracts\Http\Kernel::class)->handle($sub);
+        } finally {
+            app()->instance('request', $original);
+            \Illuminate\Support\Facades\Facade::clearResolvedInstance('request');
+        }
+
+        $out = ['estado' => $res->getStatusCode()];
+        if ($res->isRedirection()) {
+            $out['redirige_a'] = $res->headers->get('Location');
+        }
+        if ($sub->hasSession()) {
+            $ses = $sub->session();
+            foreach (['ok', 'error', 'warn', 'info', 'status'] as $k) {
+                if ($ses->has($k)) {
+                    $out['mensajes'][$k] = $ses->get($k);
+                }
+            }
+            if ($ses->has('errors')) {
+                $out['errores'] = $ses->get('errors')->all();
+            }
+        }
+        $body = (string) $res->getContent();
+        $type = (string) $res->headers->get('Content-Type');
+        if (str_contains($type, 'json')) {
+            $json = json_decode($body, true);
+            $out['json'] = $json ?? $body;
+            if (strlen($body) > 60000) {
+                $out['json'] = mb_substr($body, 0, 60000).'… (recortado)';
+            }
+        } elseif ($body !== '' && ! $res->isRedirection()) {
+            $text = preg_replace('#<(script|style)\b[^>]*>.*?</\1>#is', '', $body);
+            $text = preg_replace('#<(br|/p|/div|/tr|/li|/h[1-6])\b[^>]*>#i', "\n", $text);
+            $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $text = trim(preg_replace("/[ \t]+/", ' ', preg_replace("/\n\s*\n+/", "\n", $text)));
+            $out['texto'] = mb_strlen($text) > 30000 ? mb_substr($text, 0, 30000).'… (recortado)' : $text;
+        }
+
+        return $out;
     }
 
     private function result($id, $result): array

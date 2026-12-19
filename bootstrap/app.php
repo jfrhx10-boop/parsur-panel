@@ -18,7 +18,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         // SiteGround sirve la web detrás de su proxy (nginx).
         $middleware->trustProxies(at: '*');
-        $middleware->web(append: [SecurityHeaders::class, RequireSetup::class]);
+        $middleware->web(append: [SecurityHeaders::class, RequireSetup::class], replace: [\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class => \App\Http\Middleware\ValidateCsrf::class]);
         $middleware->alias(['admin' => EnsureAdmin::class, 'sales' => \App\Http\Middleware\EnsureSales::class, 'portal' => \App\Http\Middleware\PortalAuth::class]);
         $middleware->validateCsrfTokens(except: ['api/flota/*', 'mcp/*']);
         $middleware->redirectGuestsTo('/entrar');

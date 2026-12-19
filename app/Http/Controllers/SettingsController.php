@@ -25,6 +25,7 @@ class SettingsController extends Controller
             'ghTokenTail' => ($k = Setting::get('gh_token')) ? '…'.substr($k, -4) : null,
             'ghRepo' => \App\Services\GithubIssues::repo(),
             'mcpTail' => ($k = Setting::get('mcp_token')) ? '…'.substr($k, -4) : null,
+            'mcpWrite' => Setting::get('mcp_write') === '1',
             'aiModel' => \App\Services\AiDocReader::model(),
             'aiOn' => Setting::get('ai_on', '1') === '1',
             'aiUsage' => \App\Services\AiDocReader::monthUsage(),
@@ -86,13 +87,23 @@ class SettingsController extends Controller
         abort_unless(auth()->user()->isAdmin(), 403);
         if ($request->boolean('borrar')) {
             Setting::put('mcp_token', null);
+            Setting::put('mcp_write', null);
             Activity::log('ajustes_mcp', 'conector de Claude desactivado');
 
             return back()->with('ok', 'Conector de Claude desactivado: la dirección anterior ya no funciona.');
         }
+        if ($request->has('solo_permisos')) {
+            Setting::put('mcp_write', $request->boolean('editar') ? '1' : '0');
+            Setting::put('mcp_user_id', (string) auth()->id());
+            Activity::log('ajustes_mcp', $request->boolean('editar') ? 'Claude puede editar' : 'Claude solo lectura');
+
+            return back()->with('ok', $request->boolean('editar') ? 'Claude ya puede editar en el panel (como tú).' : 'Claude queda en solo lectura.');
+        }
         $token = \Illuminate\Support\Str::random(48);
         Setting::put('mcp_token', $token);
-        Activity::log('ajustes_mcp', 'nueva dirección del conector de Claude');
+        Setting::put('mcp_user_id', (string) auth()->id());
+        Setting::put('mcp_write', $request->boolean('editar') ? '1' : '0');
+        Activity::log('ajustes_mcp', 'nueva dirección del conector de Claude'.($request->boolean('editar') ? ' (con edición)' : ''));
 
         return back()->with('mcpUrl', url('/mcp/'.$token))
             ->with('ok', 'Dirección nueva creada. Cópiala ahora: no se volverá a mostrar. La anterior, si había, ya no funciona.');

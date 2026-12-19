@@ -77,10 +77,11 @@
 
 <div class="card mt" style="max-width:720px">
   <h2>Conector de Claude (MCP)
-    @if($mcpTail)<span class="badge b-instock">Activo {{ $mcpTail }}</span>@else<span class="badge b-outofstock">Desactivado</span>@endif
+    @if($mcpTail)<span class="badge b-instock">Activo {{ $mcpTail }} · {{ $mcpWrite ? 'lee y edita' : 'solo lectura' }}</span>@else<span class="badge b-outofstock">Desactivado</span>@endif
   </h2>
   <p class="muted small" style="margin-top:0">
-    Permite que Claude consulte FactuSOL y el panel desde cualquier sitio (también desde el móvil) sin iniciar sesión. <strong>Solo lectura</strong>: no puede cambiar nada.
+    Permite que Claude consulte FactuSOL y el panel desde cualquier sitio (también desde el móvil) sin iniciar sesión.
+    Con <strong>«Puede editar»</strong> marcado, además hace en el panel lo mismo que harías tú (presupuestos, pedidos, entradas…), actuando con tu usuario.
     Genera la dirección y pégala en <strong>Claude → Ajustes → Conectores → Añadir conector personalizado</strong>.
     Es secreta: quien la tenga puede leer los datos. Si se filtra, genera otra y la anterior deja de funcionar. Cada consulta queda en <a href="/ajustes/actividad">Actividad</a>.
   </p>
@@ -90,7 +91,9 @@
   @endif
   <form method="post" action="/ajustes/claude">
     @csrf
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" name="editar" value="1" @checked($mcpWrite || ! $mcpTail)> Puede editar (presupuestos, pedidos, entradas… con tu usuario)</label>
     <div class="row" style="margin-top:14px;gap:8px">
+      @if($mcpTail)<button class="btn sm" type="submit" name="solo_permisos" value="1">Guardar permiso</button>@endif
       <button class="btn y" type="submit" @if($mcpTail) onclick="return confirm('Se creará una dirección nueva y la actual dejará de funcionar. ¿Seguir?')" @endif>{{ $mcpTail ? 'Generar dirección nueva' : 'Activar y generar dirección' }}</button>
       @if($mcpTail)<button class="btn ghost sm" type="submit" name="borrar" value="1" onclick="return confirm('¿Desactivar el conector de Claude?')">Desactivar</button>@endif
     </div>
