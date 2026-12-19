@@ -38,6 +38,10 @@ Route::post('/api/flota/taller/albaranes', [\App\Http\Controllers\FlotaApiContro
 Route::post('/api/flota/taller', [\App\Http\Controllers\FlotaApiController::class, 'workshop'])->middleware('throttle:30,1');
 Route::post('/api/flota/ia', [\App\Http\Controllers\FlotaApiController::class, 'ai'])->middleware('throttle:20,1');
 
+// ===== Conector MCP para Claude (solo lectura): dirección secreta generada en Ajustes =====
+Route::match(['get', 'post'], '/mcp/{token}', [\App\Http\Controllers\McpController::class, 'handle'])
+    ->where('token', '[A-Za-z0-9]{32,80}')->middleware('throttle:120,1');
+
 // ===== Portal del cliente (acceso por enlace privado, sin usuario del panel) =====
 Route::get('/portal', [\App\Http\Controllers\PortalController::class, 'landing']);
 Route::post('/portal/entrar', [\App\Http\Controllers\PortalController::class, 'login'])->middleware('throttle:8,1');
@@ -270,6 +274,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/ajustes/tienda', [SettingsController::class, 'saveWoo']);
         Route::post('/ajustes/ia', [SettingsController::class, 'saveAi']);
         Route::post('/ajustes/github', [SettingsController::class, 'saveGithub']);
+        Route::post('/ajustes/claude', [SettingsController::class, 'saveMcp']);
         Route::post('/ajustes/ia/probar', [SettingsController::class, 'testAi']);
         Route::post('/ajustes/tienda/desconectar', [SettingsController::class, 'disconnectWoo']);
         Route::post('/ajustes/factusol', [SettingsController::class, 'saveFactusol']);

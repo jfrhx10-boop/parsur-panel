@@ -24,6 +24,7 @@ class SettingsController extends Controller
             'aiKeyTail' => ($k = Setting::get('ai_key')) ? '…'.substr($k, -4) : null,
             'ghTokenTail' => ($k = Setting::get('gh_token')) ? '…'.substr($k, -4) : null,
             'ghRepo' => \App\Services\GithubIssues::repo(),
+            'mcpTail' => ($k = Setting::get('mcp_token')) ? '…'.substr($k, -4) : null,
             'aiModel' => \App\Services\AiDocReader::model(),
             'aiOn' => Setting::get('ai_on', '1') === '1',
             'aiUsage' => \App\Services\AiDocReader::monthUsage(),
@@ -79,6 +80,24 @@ class SettingsController extends Controller
     }
 
     /** Conexión con GitHub para que las sugerencias del panel le lleguen a Claude. */
+    /** Genera (o borra) la dirección secreta del conector MCP para Claude. */
+    public function saveMcp(Request $request)
+    {
+        abort_unless(auth()->user()->isAdmin(), 403);
+        if ($request->boolean('borrar')) {
+            Setting::put('mcp_token', null);
+            Activity::log('ajustes_mcp', 'conector de Claude desactivado');
+
+            return back()->with('ok', 'Conector de Claude desactivado: la dirección anterior ya no funciona.');
+        }
+        $token = \Illuminate\Support\Str::random(48);
+        Setting::put('mcp_token', $token);
+        Activity::log('ajustes_mcp', 'nueva dirección del conector de Claude');
+
+        return back()->with('mcpUrl', url('/mcp/'.$token))
+            ->with('ok', 'Dirección nueva creada. Cópiala ahora: no se volverá a mostrar. La anterior, si había, ya no funciona.');
+    }
+
     public function saveGithub(Request $request)
     {
         $data = $request->validate(['gh_token' => ['nullable', 'string', 'max:300'], 'borrar' => ['nullable']]);

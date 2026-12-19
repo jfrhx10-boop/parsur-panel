@@ -76,6 +76,28 @@
 </div>
 
 <div class="card mt" style="max-width:720px">
+  <h2>Conector de Claude (MCP)
+    @if($mcpTail)<span class="badge b-instock">Activo {{ $mcpTail }}</span>@else<span class="badge b-outofstock">Desactivado</span>@endif
+  </h2>
+  <p class="muted small" style="margin-top:0">
+    Permite que Claude consulte FactuSOL y el panel desde cualquier sitio (también desde el móvil) sin iniciar sesión. <strong>Solo lectura</strong>: no puede cambiar nada.
+    Genera la dirección y pégala en <strong>Claude → Ajustes → Conectores → Añadir conector personalizado</strong>.
+    Es secreta: quien la tenga puede leer los datos. Si se filtra, genera otra y la anterior deja de funcionar. Cada consulta queda en <a href="/ajustes/actividad">Actividad</a>.
+  </p>
+  @if(session('mcpUrl'))
+    <label for="mcpurl">Dirección del conector (cópiala ahora)</label>
+    <input id="mcpurl" type="text" readonly value="{{ session('mcpUrl') }}" onclick="this.select()">
+  @endif
+  <form method="post" action="/ajustes/claude">
+    @csrf
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button class="btn y" type="submit" @if($mcpTail) onclick="return confirm('Se creará una dirección nueva y la actual dejará de funcionar. ¿Seguir?')" @endif>{{ $mcpTail ? 'Generar dirección nueva' : 'Activar y generar dirección' }}</button>
+      @if($mcpTail)<button class="btn ghost sm" type="submit" name="borrar" value="1" onclick="return confirm('¿Desactivar el conector de Claude?')">Desactivar</button>@endif
+    </div>
+  </form>
+</div>
+
+<div class="card mt" style="max-width:720px">
   <h2>FactuSOL
     @if($fsConnected)<span class="badge b-instock">Conectado</span>@else<span class="badge b-outofstock">Sin conectar</span>@endif
   </h2>
